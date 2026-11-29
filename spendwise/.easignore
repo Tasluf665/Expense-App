@@ -51,3 +51,6 @@ android/claude-*.log
 android/claude-*.xml
 android/claude-*.png
 .java-version
+
+# Google Play service account key (used by eas submit) - never commit
+google-service-account*.json

@@ -41,3 +41,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Google Play service account key (used by eas submit) - never commit
+google-service-account*.json
