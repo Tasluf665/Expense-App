@@ -23,6 +23,7 @@ import { headerTop, ms, contentContainer, isSmallDevice } from '../../utils/resp
 import { withAlpha } from '../../constant/Palettes';
 import { FadeInView, ScalePressable, CountUpText, stagger } from '../../components/Motion';
 import { confirmAction, showMessage } from '../../utils/dialogs';
+import { fetchLoans, summarizeLoans } from '../../utils/loans';
 import { format, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfYear, endOfYear, isWithinInterval } from 'date-fns';
 import TransactionActionModal from '../../components/TransactionActionModal';
 
@@ -36,6 +37,7 @@ export default function HomeScreen() {
     const [recentTransactions, setRecentTransactions] = useState([]);
     const [rawTransactions, setRawTransactions] = useState([]);
     const [categories, setCategories] = useState([]);
+    const [loanSummary, setLoanSummary] = useState(null);
     const currencySymbol = useSelector((state) => state.currency.symbol);
     const { colors } = useAppTheme();
     const username = useSelector((state) => state.auth.user?.username);
@@ -99,6 +101,11 @@ export default function HomeScreen() {
             ].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 
             setRawTransactions(combined);
+
+            // Loans summary card (ignored if the loans tables aren't available)
+            fetchLoans()
+                .then((loans) => setLoanSummary(summarizeLoans(loans)))
+                .catch(() => setLoanSummary(null));
 
         } catch (error) {
             console.error('Error in fetchData:', error);
@@ -398,6 +405,32 @@ export default function HomeScreen() {
                     </LinearGradient>
                 </FadeInView>
 
+                {/* Loans summary */}
+                {loanSummary && loanSummary.openCount > 0 && (
+                    <FadeInView delay={120} style={styles.section}>
+                        <ScalePressable
+                            scaleTo={0.98}
+                            onPress={() => router.push('/(Common)/LoansScreen')}
+                            style={[styles.loanCard, { backgroundColor: colors.cardBackground, borderColor: loanSummary.overdueCount ? colors.expense : colors.border }]}
+                        >
+                            <View style={[styles.loanIcon, { backgroundColor: colors.primaryLight }]}>
+                                <FontAwesome name="handshake-o" size={18} color={colors.primary} />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                                <Text style={[styles.loanTitle, { color: colors.textPrimary }]}>
+                                    Loans{loanSummary.overdueCount ? ` · ${loanSummary.overdueCount} overdue` : ''}
+                                </Text>
+                                <Text style={[styles.loanSub, { color: colors.textSecondary }]} numberOfLines={1}>
+                                    {loanSummary.owedToYou > 0 ? `Owed to you ${currencySymbol}${loanSummary.owedToYou.toFixed(2)}` : ''}
+                                    {loanSummary.owedToYou > 0 && loanSummary.youOwe > 0 ? '  ·  ' : ''}
+                                    {loanSummary.youOwe > 0 ? `You owe ${currencySymbol}${loanSummary.youOwe.toFixed(2)}` : ''}
+                                </Text>
+                            </View>
+                            <FontAwesome name="angle-right" size={20} color={colors.textMuted} />
+                        </ScalePressable>
+                    </FadeInView>
+                )}
+
                 {/* Period Selector */}
                 <FadeInView delay={160} style={styles.section}>
                     <View style={[styles.periodSelector, { backgroundColor: colors.cardBackground, borderColor: colors.border }]}>
@@ -540,6 +573,10 @@ const styles = StyleSheet.create({
     transactionAmount: { fontSize: 15, fontWeight: '700', marginBottom: 3 },
     transactionTime: { fontSize: 12 },
     loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+    loanCard: { flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 20, borderWidth: 1 },
+    loanIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+    loanTitle: { fontSize: ms(15), fontWeight: '700', marginBottom: 2 },
+    loanSub: { fontSize: ms(13) },
     emptyContainer: { paddingVertical: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 20, borderWidth: 1, borderStyle: 'dashed' },
     emptyIcon: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
     emptyTitle: { fontSize: 15, fontWeight: '600', marginBottom: 4 },

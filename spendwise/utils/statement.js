@@ -32,12 +32,18 @@ export async function fetchStatementData({ start, end, type = 'all', categories 
     const range = (q) => q.eq('user_id', user.id).gte('created_at', from).lte('created_at', to);
     const none = Promise.resolve({ data: [], error: null });
 
-    const [exp, inc, trf, wal, cat] = await Promise.all([
+    // Loans are shown in their own section of "All" statements (never in income/expense)
+    const wantLoans = type === 'all' && categories.length === 0;
+    const optional = (q) => q.then((r) => (r.error ? { data: [], error: null } : r)); // tables may not exist on old databases
+
+    const [exp, inc, trf, wal, cat, lns, lps] = await Promise.all([
         wantExpense ? range(supabase.from('expenses').select('*')) : none,
         wantIncome ? range(supabase.from('income').select('*')) : none,
         wantTransfer ? range(supabase.from('transfers').select('*')) : none,
         supabase.from('wallets').select('id, name').eq('user_id', user.id),
         supabase.from('categories').select('name, color, type').eq('user_id', user.id),
+        wantLoans ? optional(range(supabase.from('loans').select('*'))) : none,
+        wantLoans ? optional(range(supabase.from('loan_payments').select('*, loans(person)'))) : none,
     ]);
     for (const r of [exp, inc, trf, wal, cat]) if (r.error) throw r.error;
 
@@ -80,7 +86,29 @@ export async function fetchStatementData({ start, end, type = 'all', categories 
         .map((b) => ({ ...b, color: categoryColors[b.category] || null }))
         .sort((a, b) => (a.kind === b.kind ? b.total - a.total : a.kind === 'income' ? -1 : 1));
 
+    const loanEvents = [
+        ...(lns.data || []).map((l) => ({
+            date: l.created_at,
+            person: l.person,
+            event: l.direction === 'lent' ? 'Lent' : 'Borrowed',
+            out: l.direction === 'lent',
+            wallet: walletName[l.wallet_id] || '—',
+            amount: Number(l.amount) || 0,
+            note: l.description || '',
+        })),
+        ...(lps.data || []).map((p) => ({
+            date: p.created_at,
+            person: p.loans?.person || '—',
+            event: p.direction === 'lent' ? 'Paid back to you' : 'You paid back',
+            out: p.direction === 'borrowed',
+            wallet: walletName[p.wallet_id] || '—',
+            amount: Number(p.amount) || 0,
+            note: p.note || '',
+        })),
+    ].sort((a, b) => new Date(a.date) - new Date(b.date));
+
     return {
+        loanEvents,
         user: {
             name: user.user_metadata?.username || user.email?.split('@')[0] || 'SpendWise user',
             email: user.email || '',
@@ -101,8 +129,9 @@ const esc = (v) =>
 const money = (symbol, n) =>
     `${symbol}${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+// File name for saved statements, e.g. SpendWise_01-Nov-2026_to_30-Nov-2026.pdf
 export const statementFileName = (start, end) =>
-    `SpendWise-Statement-${format(start, 'yyyy-MM-dd')}_to_${format(end, 'yyyy-MM-dd')}.pdf`;
+    `SpendWise_${format(start, 'dd-MMM-yyyy')}_to_${format(end, 'dd-MMM-yyyy')}.pdf`;
 
 
 // ---------- Charts (inline SVG so they render the same in expo-print and browsers) ----------
@@ -255,6 +284,27 @@ function buildBarSvg(rows, start, end, series, currencySymbol) {
     </div>`;
 }
 
+function buildLoansHtml(events, currencySymbol, c) {
+    if (!events.length) return '';
+    const out = events.filter((e) => e.out).reduce((s, e) => s + e.amount, 0);
+    const back = events.filter((e) => !e.out).reduce((s, e) => s + e.amount, 0);
+    return `
+      <h2>Loans <span style="text-transform:none;letter-spacing:0;font-weight:500;color:#94a3b8">· not counted as income or expense</span></h2>
+      <table>
+        <thead><tr><th style="width:15%">Date</th><th>Person</th><th style="width:20%">Event</th><th style="width:18%">Wallet</th><th class="num" style="width:15%">Amount</th></tr></thead>
+        <tbody>
+          ${events.map((e, i) => `<tr class="${i % 2 ? 'alt' : ''}">
+            <td class="nowrap">${esc(format(new Date(e.date), 'dd MMM yyyy'))}</td>
+            <td>${esc(e.person)}${e.note ? `<div class="muted">${esc(e.note)}</div>` : ''}</td>
+            <td>${esc(e.event)}</td>
+            <td>${esc(e.wallet)}</td>
+            <td class="num" style="color:${e.out ? c.expense : c.income}">${e.out ? '−' : '+'}${esc(money(currencySymbol, e.amount))}</td>
+          </tr>`).join('')}
+        </tbody>
+        <tfoot><tr><td colspan="4">Out of wallets / back into wallets</td><td class="num">${esc(money(currencySymbol, out))} / ${esc(money(currencySymbol, back))}</td></tr></tfoot>
+      </table>`;
+}
+
 function buildChartsHtml({ rows, breakdown, totals, start, end, type, currencySymbol, c }) {
     if (!rows.length) return '';
     const pies = [];
@@ -347,7 +397,14 @@ export function buildStatementHtml({ data, start, end, type, categories, currenc
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>${esc(statementFileName(start, end).replace('.pdf', ''))}</title>
 <style>
-  @page { size: A4; margin: 14mm 12mm 16mm 12mm; }
+  /* Zero page margins stop browsers printing the page URL, title and date in the margins.
+     The white space is added back by the .page-table header/footer rows, which repeat on every page. */
+  @page { size: A4; margin: 0; }
+  html, body { margin: 0; padding: 0; }
+  .page-table { width: 100%; border-collapse: collapse; }
+  .page-table > thead > tr > td, .page-table > tfoot > tr > td { height: 14mm; padding: 0; border: 0; background: none; }
+  .page-table > tbody > tr { page-break-inside: auto; break-inside: auto; }
+  .page-table > tbody > tr > td { padding: 0 12mm; border: 0; background: none; vertical-align: top; }
   * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   body { font-family: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #0f172a; font-size: 11px; margin: 0; }
   .header { background: linear-gradient(135deg, ${g[0]}, ${g[1]} 55%, ${g[2] || g[1]}); color: #fff; border-radius: 14px; padding: 18px 20px; display: flex; justify-content: space-between; align-items: flex-start; }
@@ -395,6 +452,7 @@ export function buildStatementHtml({ data, start, end, type, categories, currenc
   .footer { margin-top: 22px; padding-top: 10px; border-top: 1px solid #e2e8f0; color: #94a3b8; font-size: 9px; display: flex; justify-content: space-between; }
 </style></head>
 <body>
+<table class="page-table"><thead><tr><td></td></tr></thead><tfoot><tr><td></td></tr></tfoot><tbody><tr><td>
   <div class="header">
     <div class="brand">SpendWise<small>Personal finance statement</small></div>
     <div class="doc-title">Account Statement<small>${esc(format(start, 'dd MMM yyyy'))} – ${esc(format(end, 'dd MMM yyyy'))}</small></div>
@@ -420,11 +478,14 @@ export function buildStatementHtml({ data, start, end, type, categories, currenc
 
   ${breakdownHtml}
 
+  ${buildLoansHtml(data.loanEvents || [], currencySymbol, c)}
+
   ${buildChartsHtml({ rows, breakdown, totals, start, end, type, currencySymbol, c })}
 
   <div class="footer">
     <span>Generated by SpendWise · Amounts in ${esc(currencySymbol)}</span>
     <span>This statement is for personal record keeping.</span>
   </div>
+</td></tr></tbody></table>
 </body></html>`;
 }

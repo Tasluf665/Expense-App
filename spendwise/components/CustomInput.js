@@ -25,7 +25,6 @@ export default function CustomInput({
                     backgroundColor: colors.cardBackground,
                     borderColor: focused ? colors.primary : colors.border,
                 },
-                focused && { shadowColor: colors.primary, ...styles.focusShadow },
             ]}
         >
             {icon && <Ionicons name={icon} size={20} color={focused ? colors.primary : colors.textMuted} style={styles.icon} />}
@@ -54,12 +53,6 @@ const styles = StyleSheet.create({
         borderRadius: 16,
         paddingHorizontal: 18,
         marginBottom: 16,
-    },
-    focusShadow: {
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.12,
-        shadowRadius: 10,
-        elevation: 2,
     },
     icon: {
         marginRight: 12,

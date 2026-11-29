@@ -16,7 +16,7 @@ import CommonButton from '../../components/CommonButton';
 import { withAlpha } from '../../constant/Palettes';
 import { showMessage } from '../../utils/dialogs';
 import { STATEMENT_TYPES, fetchStatementData, buildStatementHtml, statementFileName } from '../../utils/statement';
-import { exportPdf } from '../../utils/pdfExport';
+import { exportPdf, isPdfExportAvailable, PDF_REBUILD_MESSAGE } from '../../utils/pdfExport';
 
 const months = Array.from({ length: 12 }, (_, i) => startOfMonth(subMonths(new Date(), i)));
 
@@ -45,6 +45,7 @@ export default function StatementScreen() {
     const [preview, setPreview] = useState(null);
     const [previewLoading, setPreviewLoading] = useState(false);
     const [exporting, setExporting] = useState(false);
+    const pdfAvailable = useMemo(() => isPdfExportAvailable(), []);
 
     const [start, end] = useMemo(() => {
         if (periodMode === 'month') return [startOfMonth(selectedMonth), endOfMonth(selectedMonth)];
@@ -302,11 +303,18 @@ export default function StatementScreen() {
                     </View>
                 </FadeInView>
 
+                {!pdfAvailable && (
+                    <View style={[styles.warning, { backgroundColor: colors.expenseLight, borderColor: colors.expense }]}>
+                        <FontAwesome name="exclamation-triangle" size={14} color={colors.expense} style={{ marginTop: 2 }} />
+                        <Text style={[styles.warningText, { color: colors.textPrimary }]}>{PDF_REBUILD_MESSAGE}</Text>
+                    </View>
+                )}
+
                 <CommonButton
                     title={preview && preview.rows.length === 0 ? 'No transactions to export' : 'Generate PDF'}
                     onPress={handleGenerate}
                     loading={exporting}
-                    disabled={!preview || preview.rows.length === 0}
+                    disabled={!pdfAvailable || !preview || preview.rows.length === 0}
                     style={{ marginTop: 20 }}
                 />
                 <Text style={[styles.hint, { color: colors.textMuted, textAlign: 'center', marginTop: 10 }]}>
@@ -354,6 +362,8 @@ const makeStyles = (c) => StyleSheet.create({
     chip: { flexDirection: 'row', alignItems: 'center', paddingVertical: 9, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1 },
     chipText: { fontSize: ms(13), fontWeight: '600' },
     hint: { fontSize: 12, marginTop: 8, marginLeft: 4 },
+    warning: { flexDirection: 'row', gap: 10, borderWidth: 1, borderRadius: 14, padding: 12, marginTop: 20 },
+    warningText: { flex: 1, fontSize: 13, lineHeight: 19 },
     previewCard: { paddingVertical: 16 },
     previewHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14 },
     previewPeriod: { flex: 1, fontSize: ms(14), fontWeight: '600' },

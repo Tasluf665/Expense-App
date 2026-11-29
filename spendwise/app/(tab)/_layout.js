@@ -53,6 +53,11 @@ export default () => {
         router.push('/(Common)/ExpenseScreen');
     };
 
+    const handleLoanPress = () => {
+        setIsExpanded(false);
+        router.push('/(Common)/LoanFormScreen');
+    };
+
     const handleIncomePress = () => {
         setIsExpanded(false);
         router.push('/(Common)/IncomeScreen');
@@ -166,6 +171,7 @@ export default () => {
             {/* Floating Action Buttons - Transfer, Income, Expense */}
             <View pointerEvents={isExpanded ? 'box-none' : 'none'} style={[styles.expandedButtonsContainer, { bottom: 100 + insets.bottom }]}>
                 {[
+                    { label: 'Loan', icon: 'handshake-o', color: colors.primaryDark, onPress: handleLoanPress },
                     { label: 'Transfer', icon: 'exchange', color: colors.transfer, onPress: handleTransferPress },
                     { label: 'Income', icon: 'arrow-down', color: colors.income, onPress: handleIncomePress },
                     { label: 'Expense', icon: 'arrow-up', color: colors.expense, onPress: handleExpensePress },

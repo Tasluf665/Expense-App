@@ -123,6 +123,12 @@ export default function AccountDetails() {
 
                     if (transferError) throw transferError;
 
+                    // Loans and repayments that moved money in/out of this wallet
+                    const [{ data: loans }, { data: loanPayments }] = await Promise.all([
+                        supabase.from('loans').select('*').eq('wallet_id', id).then((r) => (r.error ? { data: [] } : r)),
+                        supabase.from('loan_payments').select('*, loans(person)').eq('wallet_id', id).then((r) => (r.error ? { data: [] } : r)),
+                    ]);
+
                     // Combine and normalize
                     const combined = [
                         ...(expenses || []).map(t => ({ ...t, type: 'Expense', isExpense: true })),
@@ -132,7 +138,24 @@ export default function AccountDetails() {
                             type: 'Transfer',
                             category: 'Transfer',
                             isExpense: t.from_wallet_id === id // If from this wallet, it's an outflow (expense-like)
-                        }))
+                        })),
+                        ...(loans || []).map(l => ({
+                            ...l,
+                            id: `loan-${l.id}`,
+                            loanId: l.id,
+                            type: 'Loan',
+                            category: l.direction === 'lent' ? `Lent to ${l.person}` : `Borrowed from ${l.person}`,
+                            isExpense: l.direction === 'lent',
+                        })),
+                        ...(loanPayments || []).map(p => ({
+                            ...p,
+                            id: `loanpay-${p.id}`,
+                            loanId: p.loan_id,
+                            type: 'Loan',
+                            category: p.direction === 'lent' ? `${p.loans?.person || 'Loan'} paid back` : `Paid back ${p.loans?.person || 'loan'}`,
+                            description: p.note || 'Loan repayment',
+                            isExpense: p.direction === 'borrowed',
+                        })),
                     ];
 
                     // Sort by created_at desc (newest first)
@@ -189,6 +212,10 @@ export default function AccountDetails() {
 
     const renderTransactionItem = (item) => (
         <TouchableOpacity key={item.id} style={[styles.transactionItem, { backgroundColor: colors.cardBackground }]} onPress={() => {
+            if (item.type === 'Loan') {
+                router.push({ pathname: '/(Common)/LoanDetailScreen', params: { id: item.loanId } });
+                return;
+            }
             // Navigate to Transaction Details (The file user mentioned: DetailsScreen.js)
             // For now, we reuse DetailsScreen or just ignore. 
             // If it's a transfer, we might want different details, but sticking to existing pattern.
@@ -211,20 +238,26 @@ export default function AccountDetails() {
                 <View style={[
                     styles.transactionIconContainer,
                     {
-                        backgroundColor: item.type === 'Transfer'
+                        backgroundColor: item.type === 'Loan'
+                            ? colors.primaryLight
+                            : item.type === 'Transfer'
                             ? colors.transferLight
                             : (categoryMap[item.category]?.color ? withAlpha(categoryMap[item.category].color, 0.14) : (item.isExpense ? colors.expenseLight : colors.incomeLight))
                     }
                 ]}>
                     <FontAwesome
                         name={
-                            item.type === 'Transfer'
+                            item.type === 'Loan'
+                                ? 'handshake-o'
+                                : item.type === 'Transfer'
                                 ? 'exchange'
                                 : (categoryMap[item.category]?.icon || (item.isExpense ? 'shopping-bag' : 'dollar'))
                         }
                         size={24}
                         color={
-                            item.type === 'Transfer'
+                            item.type === 'Loan'
+                                ? colors.primary
+                                : item.type === 'Transfer'
                                 ? colors.transfer
                                 : (categoryMap[item.category]?.color || (item.isExpense ? colors.expense : colors.income))
                         }
@@ -239,7 +272,7 @@ export default function AccountDetails() {
                 <Text style={[
                     styles.transactionAmount,
                     {
-                        color: item.type === 'Transfer' ? colors.transfer : (item.isExpense ? colors.expense : colors.income)
+                        color: item.type === 'Loan' ? colors.primary : item.type === 'Transfer' ? colors.transfer : (item.isExpense ? colors.expense : colors.income)
                     }
                 ]}>
                     {item.isExpense ? `- ${currencySymbol}${item.amount}` : `+ ${currencySymbol}${item.amount}`}

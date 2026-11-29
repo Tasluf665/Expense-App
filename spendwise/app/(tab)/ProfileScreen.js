@@ -92,9 +92,10 @@ export default function ProfileScreen() {
 
             <View style={styles.menuContainer}>
                 {renderMenuItem("credit-card", "Accounts", "Wallets and balances", () => router.push('/(Common)/AccountScreen'), false, 0)}
-                {renderMenuItem("file-pdf-o", "Statements", "Download PDF statements", () => router.push('/(Common)/StatementScreen'), false, 1)}
-                {renderMenuItem("cog", "Settings", "Theme, currency, categories", () => router.push('/(Common)/SettingsScreen'), false, 2)}
-                {renderMenuItem("sign-out", "Logout", null, handleLogout, true, 3)}
+                {renderMenuItem("handshake-o", "Loans", "Money you lent or borrowed", () => router.push('/(Common)/LoansScreen'), false, 1)}
+                {renderMenuItem("file-pdf-o", "Statements", "Download PDF statements", () => router.push('/(Common)/StatementScreen'), false, 2)}
+                {renderMenuItem("cog", "Settings", "Theme, currency, categories", () => router.push('/(Common)/SettingsScreen'), false, 3)}
+                {renderMenuItem("sign-out", "Logout", null, handleLogout, true, 4)}
             </View>
         </View>
     );
