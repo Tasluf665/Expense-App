@@ -94,7 +94,7 @@ export default function ProfileScreen() {
                 {renderMenuItem("credit-card", "Accounts", "Wallets and balances", () => router.push('/(Common)/AccountScreen'), false, 0)}
                 {renderMenuItem("handshake-o", "Loans", "Money you lent or borrowed", () => router.push('/(Common)/LoansScreen'), false, 1)}
                 {renderMenuItem("file-pdf-o", "Statements", "Download PDF statements", () => router.push('/(Common)/StatementScreen'), false, 2)}
-                {renderMenuItem("cog", "Settings", "Theme, currency, categories", () => router.push('/(Common)/SettingsScreen'), false, 3)}
+                {renderMenuItem("cog", "Settings", "Theme, currency, password", () => router.push('/(Common)/SettingsScreen'), false, 3)}
                 {renderMenuItem("sign-out", "Logout", null, handleLogout, true, 4)}
             </View>
         </View>

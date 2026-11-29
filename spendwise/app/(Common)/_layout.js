@@ -23,6 +23,7 @@ export default () => {
             <Stack.Screen name="LoansScreen" />
             <Stack.Screen name="LoanFormScreen" />
             <Stack.Screen name="LoanDetailScreen" />
+            <Stack.Screen name="ChangePasswordScreen" />
         </Stack>
     );
 };

@@ -109,6 +109,14 @@ export default function SettingsScreen() {
                     </View>
                 </FadeInView>
 
+                {/* Security */}
+                <FadeInView delay={120}>
+                    <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>SECURITY</Text>
+                    <View style={[styles.card, { backgroundColor: colors.cardBackground, borderColor: colors.border }]}>
+                        {renderSettingItem('lock', 'Change password', null, () => router.push('/(Common)/ChangePasswordScreen'))}
+                    </View>
+                </FadeInView>
+
                 {/* Support */}
                 <FadeInView delay={160}>
                     <Text style={[styles.sectionLabel, { color: colors.textSecondary }]}>SUPPORT</Text>
