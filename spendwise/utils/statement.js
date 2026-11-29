@@ -1,5 +1,8 @@
 // Data + HTML for bank-style PDF statements.
-import { format } from 'date-fns';
+import {
+    format, differenceInCalendarDays, startOfDay, startOfWeek, startOfMonth,
+    addDays, addWeeks, addMonths, isBefore,
+} from 'date-fns';
 import { supabase } from '../lib/supabase';
 import { buildColors } from '../constant/Palettes';
 
@@ -101,6 +104,185 @@ const money = (symbol, n) =>
 export const statementFileName = (start, end) =>
     `SpendWise-Statement-${format(start, 'yyyy-MM-dd')}_to_${format(end, 'yyyy-MM-dd')}.pdf`;
 
+
+// ---------- Charts (inline SVG so they render the same in expo-print and browsers) ----------
+
+const FALLBACK_COLORS = ['#0D9488', '#F59E0B', '#6366F1', '#E11D48', '#0EA5E9', '#22C55E', '#A855F7', '#F97316', '#14B8A6', '#64748B'];
+
+const polar = (cx, cy, r, angle) => [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
+
+/** Donut chart with a legend. items: [{ label, value, color }] */
+function buildPieSvg(items, { title, total, currencySymbol }) {
+    const data = items.filter((i) => i.value > 0);
+    if (!data.length) return '';
+    const size = 180, cx = 90, cy = 90, r = 80, inner = 50;
+    const sum = data.reduce((s, i) => s + i.value, 0);
+    let angle = -Math.PI / 2;
+    const slices = data.map((item, idx) => {
+        const color = item.color || FALLBACK_COLORS[idx % FALLBACK_COLORS.length];
+        const frac = item.value / sum;
+        if (frac >= 0.9999) {
+            return `<circle cx="${cx}" cy="${cy}" r="${(r + inner) / 2}" fill="none" stroke="${color}" stroke-width="${r - inner}" />`;
+        }
+        const a0 = angle, a1 = angle + frac * Math.PI * 2;
+        angle = a1;
+        const large = a1 - a0 > Math.PI ? 1 : 0;
+        const [x0, y0] = polar(cx, cy, r, a0), [x1, y1] = polar(cx, cy, r, a1);
+        const [ix1, iy1] = polar(cx, cy, inner, a1), [ix0, iy0] = polar(cx, cy, inner, a0);
+        return `<path d="M${x0.toFixed(2)},${y0.toFixed(2)} A${r},${r} 0 ${large} 1 ${x1.toFixed(2)},${y1.toFixed(2)} L${ix1.toFixed(2)},${iy1.toFixed(2)} A${inner},${inner} 0 ${large} 0 ${ix0.toFixed(2)},${iy0.toFixed(2)} Z" fill="${color}" stroke="#fff" stroke-width="1.5" />`;
+    }).join('');
+
+    const legend = data.map((item, idx) => {
+        const color = item.color || FALLBACK_COLORS[idx % FALLBACK_COLORS.length];
+        const pct = ((item.value / sum) * 100).toFixed(0);
+        return `<div class="legend-row"><span class="dot" style="background:${esc(color)}"></span><span class="legend-name">${esc(item.label)}</span><span class="legend-val">${pct}%</span></div>`;
+    }).join('');
+
+    return `
+    <div class="chart-card">
+      <div class="chart-title">${esc(title)}</div>
+      <div class="pie-wrap">
+        <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">
+          ${slices}
+          <text x="${cx}" y="${cy - 4}" text-anchor="middle" font-size="9" fill="#64748b">Total</text>
+          <text x="${cx}" y="${cy + 11}" text-anchor="middle" font-size="12" font-weight="800" fill="#0f172a">${esc(money(currencySymbol, total))}</text>
+        </svg>
+        <div class="legend">${legend}</div>
+      </div>
+    </div>`;
+}
+
+/** Picks day / week / month buckets depending on the statement length. */
+function makeBuckets(start, end) {
+    const days = differenceInCalendarDays(end, start) + 1;
+    const buckets = [];
+    if (days <= 31) {
+        for (let d = startOfDay(start); !isBefore(end, d); d = addDays(d, 1)) {
+            buckets.push({ from: d, to: addDays(d, 1), label: format(d, 'd'), sub: format(d, 'MMM') });
+        }
+        return { buckets, unit: 'Daily' };
+    }
+    if (days <= 120) {
+        for (let d = startOfWeek(start, { weekStartsOn: 1 }); !isBefore(end, d); d = addWeeks(d, 1)) {
+            buckets.push({ from: d, to: addWeeks(d, 1), label: format(d, 'd MMM'), sub: '' });
+        }
+        return { buckets, unit: 'Weekly' };
+    }
+    for (let d = startOfMonth(start); !isBefore(end, d); d = addMonths(d, 1)) {
+        buckets.push({ from: d, to: addMonths(d, 1), label: format(d, 'MMM'), sub: format(d, 'yy') });
+    }
+    return { buckets, unit: 'Monthly' };
+}
+
+// Axis maximum that splits into 4 round steps (e.g. 0, 1k, 2k, 3k, 4k)
+const niceMax = (v) => {
+    if (v <= 0) return 4;
+    const raw = v / 4;
+    const p = Math.pow(10, Math.floor(Math.log10(raw)));
+    const n = raw / p;
+    const step = (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+    return step * 4;
+};
+
+const shortMoney = (symbol, v) => {
+    if (v >= 1e6) return `${symbol}${(v / 1e6).toFixed(1).replace(/\.0$/, '')}M`;
+    if (v >= 1e3) return `${symbol}${(v / 1e3).toFixed(1).replace(/\.0$/, '')}k`;
+    if (v > 0 && v < 10) return `${symbol}${v.toFixed(1).replace(/\.0$/, '')}`;
+    return `${symbol}${Math.round(v)}`;
+};
+
+/** Grouped bar chart over time. series: [{ key, label, color }] */
+function buildBarSvg(rows, start, end, series, currencySymbol) {
+    if (!rows.length) return '';
+    const { buckets, unit } = makeBuckets(start, end);
+    const values = buckets.map((b) => {
+        const v = {};
+        series.forEach((s) => { v[s.key] = 0; });
+        rows.forEach((r) => {
+            const t = new Date(r.date);
+            if (t >= b.from && t < b.to && v[r.kind] !== undefined) v[r.kind] += r.amount;
+        });
+        return v;
+    });
+    const max = niceMax(Math.max(...values.flatMap((v) => series.map((s) => v[s.key]))));
+
+    const W = 700, H = 250, padL = 46, padR = 10, padT = 22, padB = 40;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const groupW = plotW / buckets.length;
+    const barW = Math.max(2, Math.min(22, (groupW * 0.72) / series.length));
+    const y = (v) => padT + plotH - (v / max) * plotH;
+
+    const grid = [0, 0.25, 0.5, 0.75, 1].map((f) => {
+        const yy = y(max * f);
+        return `<line x1="${padL}" x2="${W - padR}" y1="${yy.toFixed(1)}" y2="${yy.toFixed(1)}" stroke="#eef2f6" />
+                <text x="${padL - 6}" y="${(yy + 3).toFixed(1)}" text-anchor="end" font-size="8.5" fill="#94a3b8">${esc(shortMoney(currencySymbol, max * f))}</text>`;
+    }).join('');
+
+    // Only label every n-th bucket so labels never overlap
+    const every = Math.ceil(buckets.length / 16);
+    // Print the amount above each bar when there are few enough bars to stay readable
+    const nonZeroBars = values.reduce((n, v) => n + series.filter((s) => v[s.key] > 0).length, 0);
+    const showValues = nonZeroBars <= 24;
+    const bars = buckets.map((b, i) => {
+        const gx = padL + i * groupW + (groupW - barW * series.length) / 2;
+        const rects = series.map((s, si) => {
+            const v = values[i][s.key];
+            if (v <= 0) return '';
+            const top = y(v);
+            const h = Math.max(1, padT + plotH - top);
+            const bx = gx + si * barW;
+            const valueLabel = showValues
+                ? `<text x="${(bx + (barW - 1) / 2).toFixed(1)}" y="${(top - 4).toFixed(1)}" text-anchor="middle" font-size="7.5" font-weight="700" fill="${s.color}">${esc(shortMoney(currencySymbol, v))}</text>`
+                : '';
+            return `<rect x="${bx.toFixed(1)}" y="${top.toFixed(1)}" width="${(barW - 1).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${s.color}" />${valueLabel}`;
+        }).join('');
+        const label = i % every === 0
+            ? `<text x="${(padL + i * groupW + groupW / 2).toFixed(1)}" y="${H - padB + 13}" text-anchor="middle" font-size="8.5" fill="#64748b">${esc(b.label)}</text>${b.sub && (i === 0 || b.sub !== buckets[i - every]?.sub) ? `<text x="${(padL + i * groupW + groupW / 2).toFixed(1)}" y="${H - padB + 24}" text-anchor="middle" font-size="7.5" fill="#94a3b8">${esc(b.sub)}</text>` : ''}`
+            : '';
+        return rects + label;
+    }).join('');
+
+    const legend = series.map((s) => `<span class="legend-inline"><span class="dot" style="background:${s.color}"></span>${esc(s.label)}</span>`).join('');
+
+    return `
+    <div class="chart-card full">
+      <div class="chart-title">${unit} ${series.length > 1 ? 'money in vs out' : series[0].label.toLowerCase()}<span class="chart-legend">${legend}</span></div>
+      <svg width="100%" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">
+        ${grid}
+        <line x1="${padL}" x2="${W - padR}" y1="${padT + plotH}" y2="${padT + plotH}" stroke="#cbd5e1" />
+        ${bars}
+      </svg>
+    </div>`;
+}
+
+function buildChartsHtml({ rows, breakdown, totals, start, end, type, currencySymbol, c }) {
+    if (!rows.length) return '';
+    const pies = [];
+    const expenseItems = breakdown.filter((b) => b.kind === 'expense').map((b) => ({ label: b.category, value: b.total, color: b.color }));
+    const incomeItems = breakdown.filter((b) => b.kind === 'income').map((b) => ({ label: b.category, value: b.total, color: b.color }));
+    if (expenseItems.length) pies.push(buildPieSvg(expenseItems, { title: 'Spending by category', total: totals.expense, currencySymbol }));
+    if (incomeItems.length) pies.push(buildPieSvg(incomeItems, { title: 'Income by category', total: totals.income, currencySymbol }));
+    if (type === 'transfer') {
+        const byRoute = {};
+        rows.forEach((r) => { byRoute[r.wallet] = (byRoute[r.wallet] || 0) + r.amount; });
+        pies.push(buildPieSvg(Object.entries(byRoute).map(([label, value]) => ({ label, value })), { title: 'Transfers by wallet', total: totals.transfer, currencySymbol }));
+    }
+
+    const series = [
+        (type === 'all' || type === 'income') && totals.income > 0 && { key: 'income', label: 'Money in', color: c.income },
+        (type === 'all' || type === 'expense') && totals.expense > 0 && { key: 'expense', label: 'Money out', color: c.expense },
+        type === 'transfer' && { key: 'transfer', label: 'Transfers', color: c.transfer },
+    ].filter(Boolean);
+    const bar = series.length ? buildBarSvg(rows, start, end, series, currencySymbol) : '';
+
+    return `
+    <div class="charts">
+      <h2>Charts</h2>
+      ${pies.length ? `<div class="chart-row">${pies.join('')}</div>` : ''}
+      ${bar}
+    </div>`;
+}
+
 /** Builds a printable A4 HTML statement. */
 export function buildStatementHtml({ data, start, end, type, categories, currencySymbol, colors }) {
     const { user, rows, totals, breakdown } = data;
@@ -197,6 +379,19 @@ export function buildStatementHtml({ data, start, end, type, categories, currenc
   .breakdown td { font-weight: 500; }
   tfoot td { font-weight: 800; border-top: 1.5px solid #cbd5e1; border-bottom: none; padding-top: 9px; }
   .empty { text-align: center; padding: 30px; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 10px; }
+  .charts { page-break-inside: avoid; break-inside: avoid; }
+  .chart-row { display: flex; gap: 12px; margin-bottom: 12px; }
+  .chart-card { flex: 1; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; page-break-inside: avoid; break-inside: avoid; }
+  .chart-card.full { width: 100%; }
+  .chart-title { font-size: 11px; font-weight: 700; color: #334155; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+  .chart-legend { font-weight: 500; color: #64748b; }
+  .legend-inline { margin-left: 12px; white-space: nowrap; }
+  .pie-wrap { display: flex; align-items: center; gap: 14px; }
+  .pie-wrap svg { flex-shrink: 0; }
+  .legend { flex: 1; min-width: 0; }
+  .legend-row { display: flex; align-items: center; padding: 3px 0; border-bottom: 1px solid #f1f5f9; font-size: 10px; }
+  .legend-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .legend-val { font-weight: 700; color: #334155; margin-left: 6px; }
   .footer { margin-top: 22px; padding-top: 10px; border-top: 1px solid #e2e8f0; color: #94a3b8; font-size: 9px; display: flex; justify-content: space-between; }
 </style></head>
 <body>
@@ -224,6 +419,8 @@ export function buildStatementHtml({ data, start, end, type, categories, currenc
   </table>` : '<div class="empty">No transactions match the selected filters.</div>'}
 
   ${breakdownHtml}
+
+  ${buildChartsHtml({ rows, breakdown, totals, start, end, type, currencySymbol, c })}
 
   <div class="footer">
     <span>Generated by SpendWise · Amounts in ${esc(currencySymbol)}</span>
