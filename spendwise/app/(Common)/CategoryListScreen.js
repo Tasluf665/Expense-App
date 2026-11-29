@@ -3,8 +3,12 @@ import { StyleSheet, Text, View, TouchableOpacity, FlatList, Alert } from 'react
 import { useRouter } from 'expo-router';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useSelector } from 'react-redux';
-import { getColors } from '../../utils/themeSlice';
+import useAppTheme from '../../utils/useAppTheme';
+import { headerTop, ms, contentContainer } from '../../utils/responsive';
 import { supabase } from '../../lib/supabase';
+import { AppAlert } from '../../utils/dialogs';
+import { withAlpha } from '../../constant/Palettes';
+import { FadeInView, stagger } from '../../components/Motion';
 import { useFocusEffect } from 'expo-router';
 import { useCallback } from 'react';
 
@@ -12,8 +16,8 @@ export default function CategoryListScreen() {
     const router = useRouter();
     const [categories, setCategories] = useState([]);
     const [loading, setLoading] = useState(true);
-    const themeMode = useSelector((state) => state.theme.mode);
-    const colors = getColors(themeMode);
+    const { colors: colors, mode: themeMode } = useAppTheme();
+    const styles = React.useMemo(() => makeStyles(colors), [colors]);
 
     const fetchCategories = async () => {
         try {
@@ -39,7 +43,7 @@ export default function CategoryListScreen() {
     );
 
     const handleDelete = (id) => {
-        Alert.alert(
+        AppAlert.alert(
             "Delete Category",
             "Are you sure you want to delete this category?",
             [
@@ -57,7 +61,7 @@ export default function CategoryListScreen() {
                             fetchCategories();
                         } catch (error) {
                             console.error('Error deleting category:', error);
-                            Alert.alert("Error", "Failed to delete category");
+                            AppAlert.alert("Error", "Failed to delete category");
                         }
                     }
                 }
@@ -90,16 +94,16 @@ export default function CategoryListScreen() {
             fetchCategories();
         } catch (error) {
             console.error(error);
-            Alert.alert("Error", "Failed to load defaults");
+            AppAlert.alert("Error", "Failed to load defaults");
         } finally {
             setLoading(false);
         }
     };
 
-    const renderItem = ({ item }) => (
-        <View style={styles.itemContainer}>
+    const renderItem = ({ item, index }) => (
+        <FadeInView delay={stagger(index, 35, 350)} style={[styles.itemContainer, { backgroundColor: colors.cardBackground, borderColor: colors.border }]}>
             <View style={styles.itemLeft}>
-                <View style={[styles.iconContainer, { backgroundColor: item.color + '20' }]}>
+                <View style={[styles.iconContainer, { backgroundColor: withAlpha(item.color || colors.primary, 0.14) }]}>
                     <FontAwesome name={item.icon} size={20} color={item.color} />
                 </View>
                 <View>
@@ -107,10 +111,10 @@ export default function CategoryListScreen() {
                     <Text style={[styles.itemType, { color: colors.textSecondary }]}>{item.type === 'income' ? 'Income' : 'Expense'}</Text>
                 </View>
             </View>
-            <TouchableOpacity onPress={() => handleDelete(item.id)}>
-                <FontAwesome name="trash" size={20} color="#FF5555" />
+            <TouchableOpacity onPress={() => handleDelete(item.id)} style={[styles.deleteBtn, { backgroundColor: colors.expenseLight }]}>
+                <FontAwesome name="trash" size={16} color={colors.expense} />
             </TouchableOpacity>
-        </View>
+        </FadeInView>
     );
 
     return (
@@ -143,29 +147,36 @@ export default function CategoryListScreen() {
                 style={styles.fab}
                 onPress={() => router.push('/(Common)/AddCategoryScreen')}
             >
-                <FontAwesome name="plus" size={24} color="#FFFFFF" />
+                <FontAwesome name="plus" size={24} color={colors.onPrimary} />
             </TouchableOpacity>
         </View>
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (c) => StyleSheet.create({
+    deleteBtn: {
+        width: 36,
+        height: 36,
+        borderRadius: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
     container: {
         flex: 1,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: c.background,
     },
     header: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
         paddingHorizontal: 20,
-        paddingTop: 60,
+        paddingTop: headerTop(16),
         paddingBottom: 20,
     },
     headerTitle: {
         fontSize: 18,
         fontWeight: '600',
-        color: '#000',
+        color: c.textPrimary,
     },
     listContent: {
         paddingHorizontal: 20,
@@ -175,9 +186,10 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingVertical: 16,
-        borderBottomWidth: 1,
-        borderBottomColor: '#F5F5F5',
+        padding: 14,
+        borderRadius: 18,
+        borderWidth: 1,
+        marginBottom: 10,
     },
     itemLeft: {
         flexDirection: 'row',
@@ -193,12 +205,12 @@ const styles = StyleSheet.create({
     },
     itemText: {
         fontSize: 16,
-        color: '#000',
+        color: c.textPrimary,
         fontWeight: '500',
     },
     itemType: {
         fontSize: 12,
-        color: '#999',
+        color: c.textSecondary,
         marginTop: 2,
     },
     emptyContainer: {
@@ -207,17 +219,17 @@ const styles = StyleSheet.create({
         gap: 16,
     },
     emptyText: {
-        color: '#999',
+        color: c.textSecondary,
         fontSize: 16,
     },
     seedButton: {
         paddingHorizontal: 24,
         paddingVertical: 12,
-        backgroundColor: '#F0F0F0',
+        backgroundColor: c.inputBackground,
         borderRadius: 20,
     },
     seedButtonText: {
-        color: '#000',
+        color: c.textPrimary,
         fontWeight: '500',
     },
     fab: {
@@ -226,14 +238,14 @@ const styles = StyleSheet.create({
         right: 30,
         width: 56,
         height: 56,
-        borderRadius: 28,
-        backgroundColor: '#7F3DFF',
+        borderRadius: 20,
+        backgroundColor: c.primary,
         justifyContent: 'center',
         alignItems: 'center',
         elevation: 5,
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.3,
+        shadowColor: c.primary,
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.35,
         shadowRadius: 4,
     },
 });

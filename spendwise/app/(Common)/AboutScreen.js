@@ -3,12 +3,13 @@ import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Image } from 'rea
 import { useRouter } from 'expo-router';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useSelector } from 'react-redux';
-import { getColors } from '../../utils/themeSlice';
+import useAppTheme from '../../utils/useAppTheme';
+import { headerTop, ms, contentContainer } from '../../utils/responsive';
 
 export default function AboutScreen() {
     const router = useRouter();
-    const themeMode = useSelector((state) => state.theme.mode);
-    const colors = getColors(themeMode);
+    const { colors: colors, mode: themeMode } = useAppTheme();
+    const styles = React.useMemo(() => makeStyles(colors), [colors]);
 
     const features = [
         {
@@ -104,7 +105,7 @@ export default function AboutScreen() {
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (c) => StyleSheet.create({
     container: {
         flex: 1,
     },
@@ -113,7 +114,7 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         alignItems: 'center',
         paddingHorizontal: 20,
-        paddingTop: 60,
+        paddingTop: headerTop(16),
         paddingBottom: 20,
         borderBottomWidth: 1,
     },

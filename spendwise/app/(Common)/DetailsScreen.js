@@ -10,14 +10,21 @@ import {
     KeyboardAvoidingView,
     Platform,
     Alert,
+    Dimensions,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSelector } from 'react-redux';
 import { supabase } from '../../lib/supabase';
+import { AppAlert } from '../../utils/dialogs';
+import useAppTheme from '../../utils/useAppTheme';
+import BottomSheet from '../../components/BottomSheet';
+import { headerTop, ms, contentContainer } from '../../utils/responsive';
 
 export default function DetailsScreen() {
+    const { colors } = useAppTheme();
+    const styles = React.useMemo(() => makeStyles(colors), [colors]);
     const router = useRouter();
     const [showEditModal, setShowEditModal] = useState(false);
     const currencySymbol = useSelector((state) => state.currency.symbol);
@@ -139,7 +146,7 @@ export default function DetailsScreen() {
                 wallet: selectedWallet,
             });
             setShowEditModal(false);
-            Alert.alert("Success", "Transaction and wallet balance updated!");
+            AppAlert.alert("Success", "Transaction and wallet balance updated!");
         } catch (error) {
             console.error('Error updating transaction:', error);
             alert("Failed to update transaction.");
@@ -149,7 +156,7 @@ export default function DetailsScreen() {
     };
 
     const handleDeleteTransaction = async () => {
-        Alert.alert(
+        AppAlert.alert(
             "Delete Transaction",
             "Are you sure you want to delete this transaction?",
             [
@@ -199,7 +206,7 @@ export default function DetailsScreen() {
             >
                 {/* Header with Red Gradient */}
                 <LinearGradient
-                    colors={transaction.isExpense ? ['#FF5555', '#FF3333'] : ['#00D09E', '#00B887']}
+                    colors={transaction.isExpense ? colors.expenseGradient : colors.incomeGradient}
                     style={styles.header}
                 >
                     {/* Top Controls */}
@@ -268,27 +275,14 @@ export default function DetailsScreen() {
             </ScrollView>
 
             {/* Edit Modal */}
-            <Modal
-                visible={showEditModal}
-                transparent={true}
-                animationType="slide"
-                onRequestClose={() => setShowEditModal(false)}
-            >
-                <View style={styles.modalContainer}>
-                    <TouchableOpacity
-                        style={styles.overlay}
-                        onPress={() => setShowEditModal(false)}
-                    />
-
-                    <View style={styles.editModalContent}>
-                        {/* Handle Bar */}
-                        <View style={styles.handleBar} />
+            <BottomSheet visible={showEditModal} onClose={() => setShowEditModal(false)}>
+                    <View style={[styles.editModalContent, styles.sheetReset]}>
 
                         {/* Modal Header */}
                         <View style={styles.editModalHeader}>
                             <Text style={styles.editModalTitle}>Edit Transaction</Text>
                             <TouchableOpacity onPress={() => setShowEditModal(false)}>
-                                <FontAwesome name="times" size={24} color="#000000" />
+                                <FontAwesome name="times" size={22} color={colors.textPrimary} />
                             </TouchableOpacity>
                         </View>
 
@@ -305,7 +299,7 @@ export default function DetailsScreen() {
                                     <TextInput
                                         style={styles.amountEditInput}
                                         placeholder="0"
-                                        placeholderTextColor="#B0B0B0"
+                                        placeholderTextColor={colors.textMuted}
                                         value={editAmount}
                                         onChangeText={setEditAmount}
                                         keyboardType="decimal-pad"
@@ -320,7 +314,7 @@ export default function DetailsScreen() {
                                 <TextInput
                                     style={styles.descriptionEditInput}
                                     placeholder="Description"
-                                    placeholderTextColor="#B0B0B0"
+                                    placeholderTextColor={colors.textMuted}
                                     value={editDescription}
                                     onChangeText={setEditDescription}
                                 />
@@ -334,7 +328,7 @@ export default function DetailsScreen() {
                                     onPress={() => setShowCategoryDropdown(!showCategoryDropdown)}
                                 >
                                     <Text style={styles.editDropdownText}>{selectedCategory}</Text>
-                                    <FontAwesome name="chevron-down" size={16} color="#B0B0B0" />
+                                    <FontAwesome name="chevron-down" size={14} color={colors.textMuted} />
                                 </TouchableOpacity>
 
                                 {/* Category Dropdown Menu */}
@@ -352,7 +346,7 @@ export default function DetailsScreen() {
                                                 <FontAwesome
                                                     name={category.icon}
                                                     size={16}
-                                                    color="#7C3FED"
+                                                    color={colors.primary}
                                                 />
                                                 <Text style={styles.editDropdownItemText}>
                                                     {category.name}
@@ -371,7 +365,7 @@ export default function DetailsScreen() {
                                     onPress={() => setShowWalletDropdown(!showWalletDropdown)}
                                 >
                                     <Text style={styles.editDropdownText}>{selectedWallet}</Text>
-                                    <FontAwesome name="chevron-down" size={16} color="#B0B0B0" />
+                                    <FontAwesome name="chevron-down" size={14} color={colors.textMuted} />
                                 </TouchableOpacity>
 
                                 {/* Wallet Dropdown Menu */}
@@ -386,7 +380,7 @@ export default function DetailsScreen() {
                                                     setShowWalletDropdown(false);
                                                 }}
                                             >
-                                                <FontAwesome name="wallet" size={16} color="#7C3FED" />
+                                                <FontAwesome name="wallet" size={16} color={colors.primary} />
                                                 <Text style={styles.editDropdownItemText}>
                                                     {wallet.name}
                                                 </Text>
@@ -416,22 +410,32 @@ export default function DetailsScreen() {
                             </TouchableOpacity>
                         </View>
                     </View>
-                </View>
-            </Modal>
+            </BottomSheet>
         </KeyboardAvoidingView>
     );
 }
 
-const styles = StyleSheet.create({
+const SCREEN_H = Dimensions.get('window').height;
+
+const makeStyles = (c) => StyleSheet.create({
+    // Content inside BottomSheet: the sheet already provides background, corners and padding
+    sheetReset: {
+        backgroundColor: 'transparent',
+        borderTopLeftRadius: 0,
+        borderTopRightRadius: 0,
+        marginHorizontal: -20,
+        paddingTop: 0,
+        marginTop: -6,
+    },
     container: {
         flex: 1,
-        backgroundColor: '#F5F5F5',
+        backgroundColor: c.background,
     },
     scrollContent: {
         paddingBottom: 30,
     },
     header: {
-        paddingTop: 50,
+        paddingTop: headerTop(8),
         paddingHorizontal: 20,
         paddingBottom: 40,
         borderBottomLeftRadius: 24,
@@ -446,16 +450,16 @@ const styles = StyleSheet.create({
     headerTitle: {
         fontSize: 20,
         fontWeight: '600',
-        color: '#FFFFFF',
+        color: c.onPrimary,
     },
     amountSection: {
         alignItems: 'center',
         marginBottom: 20,
     },
     amountLabel: {
-        fontSize: 56,
+        fontSize: ms(48),
         fontWeight: 'bold',
-        color: '#FFFFFF',
+        color: c.onPrimary,
     },
     descriptionSection: {
         alignItems: 'center',
@@ -463,7 +467,7 @@ const styles = StyleSheet.create({
     descriptionText: {
         fontSize: 16,
         fontWeight: '600',
-        color: '#FFFFFF',
+        color: c.onPrimary,
         marginBottom: 8,
     },
     dateTimeText: {
@@ -473,12 +477,12 @@ const styles = StyleSheet.create({
     detailsCard: {
         marginHorizontal: 20,
         marginTop: -30,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: c.cardBackground,
         borderRadius: 20,
         paddingHorizontal: 20,
         paddingTop: 30,
         paddingBottom: 20,
-        shadowColor: '#000',
+        shadowColor: c.shadow,
         shadowOffset: {
             width: 0,
             height: 2,
@@ -499,27 +503,27 @@ const styles = StyleSheet.create({
     },
     infoLabel: {
         fontSize: 13,
-        color: '#B0B0B0',
+        color: c.textSecondary,
         marginBottom: 8,
     },
     infoValue: {
         fontSize: 16,
         fontWeight: '600',
-        color: '#000000',
+        color: c.textPrimary,
     },
     divider: {
         width: 1,
         height: 40,
-        backgroundColor: '#E5E5E5',
+        backgroundColor: c.border,
         marginHorizontal: 12,
     },
     dashedDivider: {
         height: 1,
-        backgroundColor: '#E5E5E5',
+        backgroundColor: c.border,
         marginBottom: 20,
         borderStyle: 'dashed',
         borderWidth: 1,
-        borderColor: '#E5E5E5',
+        borderColor: c.border,
     },
     descriptionSection2: {
         marginBottom: 20,
@@ -527,16 +531,16 @@ const styles = StyleSheet.create({
     descriptionTitle: {
         fontSize: 16,
         fontWeight: '600',
-        color: '#000000',
+        color: c.textPrimary,
         marginBottom: 12,
     },
     descriptionContent: {
         fontSize: 14,
-        color: '#666666',
+        color: c.textSecondary,
         lineHeight: 22,
     },
     editButton: {
-        backgroundColor: '#7C3FED',
+        backgroundColor: c.primary,
         paddingVertical: 16,
         borderRadius: 12,
         justifyContent: 'center',
@@ -546,27 +550,27 @@ const styles = StyleSheet.create({
     editButtonText: {
         fontSize: 18,
         fontWeight: '600',
-        color: '#FFFFFF',
+        color: c.onPrimary,
     },
     modalContainer: {
         flex: 1,
         justifyContent: 'flex-end',
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        backgroundColor: c.overlay,
     },
     overlay: {
         flex: 1,
     },
     editModalContent: {
-        backgroundColor: '#FFFFFF',
+        backgroundColor: c.cardBackground,
         borderTopLeftRadius: 24,
         borderTopRightRadius: 24,
         paddingBottom: 30,
-        maxHeight: '90%',
+        maxHeight: SCREEN_H * 0.85,
     },
     handleBar: {
         width: 48,
         height: 4,
-        backgroundColor: '#E5E5E5',
+        backgroundColor: c.border,
         borderRadius: 2,
         alignSelf: 'center',
         marginTop: 12,
@@ -579,12 +583,12 @@ const styles = StyleSheet.create({
         paddingHorizontal: 20,
         paddingVertical: 16,
         borderBottomWidth: 1,
-        borderBottomColor: '#F0F0F0',
+        borderBottomColor: c.border,
     },
     editModalTitle: {
         fontSize: 20,
         fontWeight: 'bold',
-        color: '#000000',
+        color: c.textPrimary,
     },
     editFormContent: {
         paddingHorizontal: 20,
@@ -596,40 +600,40 @@ const styles = StyleSheet.create({
     editSectionLabel: {
         fontSize: 14,
         fontWeight: '600',
-        color: '#000000',
+        color: c.textPrimary,
         marginBottom: 8,
     },
     amountInputContainer: {
         flexDirection: 'row',
         alignItems: 'center',
         borderWidth: 1,
-        borderColor: '#E5E5E5',
+        borderColor: c.border,
         borderRadius: 12,
         paddingHorizontal: 16,
-        backgroundColor: '#F9F9F9',
+        backgroundColor: c.inputBackground,
     },
     currencySymbol: {
         fontSize: 20,
         fontWeight: 'bold',
-        color: '#000000',
+        color: c.textPrimary,
         marginRight: 8,
     },
     amountEditInput: {
         flex: 1,
         fontSize: 18,
         fontWeight: '600',
-        color: '#000000',
+        color: c.textPrimary,
         paddingVertical: 12,
     },
     descriptionEditInput: {
         borderWidth: 1,
-        borderColor: '#E5E5E5',
+        borderColor: c.border,
         borderRadius: 12,
         paddingHorizontal: 16,
         paddingVertical: 12,
         fontSize: 14,
-        color: '#000000',
-        backgroundColor: '#F9F9F9',
+        color: c.textPrimary,
+        backgroundColor: c.inputBackground,
     },
     editDropdown: {
         flexDirection: 'row',
@@ -638,19 +642,19 @@ const styles = StyleSheet.create({
         paddingVertical: 12,
         paddingHorizontal: 16,
         borderWidth: 1,
-        borderColor: '#E5E5E5',
+        borderColor: c.border,
         borderRadius: 12,
-        backgroundColor: '#F9F9F9',
+        backgroundColor: c.inputBackground,
     },
     editDropdownText: {
         fontSize: 14,
-        color: '#000000',
+        color: c.textPrimary,
         fontWeight: '500',
     },
     editDropdownMenu: {
-        backgroundColor: '#F9F9F9',
+        backgroundColor: c.inputBackground,
         borderWidth: 1,
-        borderColor: '#E5E5E5',
+        borderColor: c.border,
         borderRadius: 12,
         marginTop: 8,
         overflow: 'hidden',
@@ -663,11 +667,11 @@ const styles = StyleSheet.create({
         paddingHorizontal: 16,
         gap: 12,
         borderBottomWidth: 1,
-        borderBottomColor: '#F0F0F0',
+        borderBottomColor: c.border,
     },
     editDropdownItemText: {
         fontSize: 14,
-        color: '#000000',
+        color: c.textPrimary,
     },
     editRepeatContainer: {
         flexDirection: 'row',
@@ -676,37 +680,37 @@ const styles = StyleSheet.create({
         paddingVertical: 16,
         marginBottom: 20,
         borderWidth: 1,
-        borderColor: '#E5E5E5',
+        borderColor: c.border,
         borderRadius: 12,
         paddingHorizontal: 16,
-        backgroundColor: '#F9F9F9',
+        backgroundColor: c.inputBackground,
     },
     editRepeatLabel: {
         fontSize: 14,
         fontWeight: '600',
-        color: '#000000',
+        color: c.textPrimary,
         marginBottom: 4,
     },
     editRepeatSubtext: {
         fontSize: 12,
-        color: '#999999',
+        color: c.textSecondary,
     },
     editToggle: {
         width: 50,
         height: 28,
         borderRadius: 14,
-        backgroundColor: '#E8E8E8',
+        backgroundColor: c.inputBackground,
         justifyContent: 'center',
         paddingHorizontal: 2,
     },
     editToggleActive: {
-        backgroundColor: '#D4C5F9',
+        backgroundColor: c.primaryLight,
     },
     editToggleCircle: {
         width: 24,
         height: 24,
         borderRadius: 12,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: c.cardBackground,
     },
     editToggleCircleActive: {
         alignSelf: 'flex-end',
@@ -724,17 +728,17 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         alignItems: 'center',
         borderWidth: 2,
-        borderColor: '#E5E5E5',
-        backgroundColor: '#F9F9F9',
+        borderColor: c.border,
+        backgroundColor: c.inputBackground,
     },
     cancelButtonText: {
         fontSize: 16,
         fontWeight: '600',
-        color: '#000000',
+        color: c.textPrimary,
     },
     saveButton: {
         flex: 1,
-        backgroundColor: '#7C3FED',
+        backgroundColor: c.primary,
         paddingVertical: 14,
         borderRadius: 12,
         justifyContent: 'center',
@@ -743,6 +747,6 @@ const styles = StyleSheet.create({
     saveButtonText: {
         fontSize: 16,
         fontWeight: '600',
-        color: '#FFFFFF',
+        color: c.onPrimary,
     },
 });

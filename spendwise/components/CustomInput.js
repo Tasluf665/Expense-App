@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { StyleSheet, View, TextInput } from 'react-native';
-import Colors from '../constant/Colors';
+import { Ionicons } from '@expo/vector-icons';
 import CustomeFonts from '../constant/CustomeFonts';
+import useAppTheme from '../utils/useAppTheme';
 
 export default function CustomInput({
     placeholder,
@@ -9,19 +10,35 @@ export default function CustomInput({
     onChangeText,
     keyboardType = 'default',
     autoCapitalize = 'none',
+    icon,
     style,
     ...props
 }) {
+    const { colors } = useAppTheme();
+    const [focused, setFocused] = useState(false);
+
     return (
-        <View style={styles.inputContainer}>
+        <View
+            style={[
+                styles.inputContainer,
+                {
+                    backgroundColor: colors.cardBackground,
+                    borderColor: focused ? colors.primary : colors.border,
+                },
+                focused && { shadowColor: colors.primary, ...styles.focusShadow },
+            ]}
+        >
+            {icon && <Ionicons name={icon} size={20} color={focused ? colors.primary : colors.textMuted} style={styles.icon} />}
             <TextInput
-                style={[styles.input, style]}
+                style={[styles.input, { color: colors.textPrimary }, style]}
                 placeholder={placeholder}
-                placeholderTextColor={Colors.TextGray}
+                placeholderTextColor={colors.textMuted}
                 value={value}
                 onChangeText={onChangeText}
                 keyboardType={keyboardType}
                 autoCapitalize={autoCapitalize}
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
                 {...props}
             />
         </View>
@@ -30,18 +47,28 @@ export default function CustomInput({
 
 const styles = StyleSheet.create({
     inputContainer: {
-        marginBottom: 20,
-        position: 'relative',
+        flexDirection: 'row',
+        alignItems: 'center',
+        height: 58,
+        borderWidth: 1.5,
+        borderRadius: 16,
+        paddingHorizontal: 18,
+        marginBottom: 16,
+    },
+    focusShadow: {
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.12,
+        shadowRadius: 10,
+        elevation: 2,
+    },
+    icon: {
+        marginRight: 12,
     },
     input: {
-        height: 56,
-        borderWidth: 1,
-        borderColor: Colors.BorderDark,
-        borderRadius: 16,
-        paddingHorizontal: 20,
+        flex: 1,
+        height: '100%',
         fontSize: 16,
-        color: Colors.TextBlack,
-        backgroundColor: Colors.Background,
-        fontFamily: CustomeFonts.FunnelDisplay_Regular
+        fontFamily: CustomeFonts.FunnelDisplay_Regular,
+        outlineStyle: 'none',
     },
 });

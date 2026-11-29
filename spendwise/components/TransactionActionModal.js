@@ -1,108 +1,116 @@
 import React from 'react';
-import { View, Text, StyleSheet, Modal, TouchableOpacity, TouchableWithoutFeedback } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { useSelector } from 'react-redux';
+import useAppTheme from '../utils/useAppTheme';
+import { ScalePressable } from './Motion';
+import BottomSheet from './BottomSheet';
+import { ms } from '../utils/responsive';
+import { withAlpha } from '../constant/Palettes';
 
-const TransactionActionModal = ({ visible, onClose, onEdit, onDelete }) => {
+// Options sheet shown when a transaction is tapped.
+// `transaction` is optional; when given, a summary card is shown at the top.
+const TransactionActionModal = ({ visible, onClose, onEdit, onDelete, transaction }) => {
+    const { colors } = useAppTheme();
+    const currencySymbol = useSelector((state) => state.currency.symbol);
+
+    const type = transaction?.type;
+    const typeColor = type === 'expense' ? colors.expense : type === 'income' ? colors.income : colors.transfer;
+    const typeLabel = type === 'expense' ? 'Expense' : type === 'income' ? 'Income' : type === 'transfer' ? 'Transfer' : '';
+    const rawAmount = transaction ? Math.abs(Number(transaction.displayAmount ?? transaction.amount) || 0) : 0;
+    const sign = type === 'expense' ? '-' : type === 'income' ? '+' : '';
+
     return (
-        <Modal
-            visible={visible}
-            transparent={true}
-            animationType="slide"
-            onRequestClose={onClose}
-        >
-            <TouchableWithoutFeedback onPress={onClose}>
-                <View style={styles.modalOverlay}>
-                    <TouchableWithoutFeedback>
-                        <View style={styles.modalContent}>
-                            <View style={styles.handleBar} />
-                            <Text style={styles.modalTitle}>Transaction Options</Text>
-
-                            <TouchableOpacity style={styles.optionButton} onPress={onEdit}>
-                                <View style={[styles.iconContainer, { backgroundColor: '#E0E7FF' }]}>
-                                    <FontAwesome name="pencil" size={20} color="#6366F1" />
-                                </View>
-                                <Text style={styles.optionText}>Edit</Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity style={styles.optionButton} onPress={onDelete}>
-                                <View style={[styles.iconContainer, { backgroundColor: '#FEE2E2' }]}>
-                                    <FontAwesome name="trash" size={20} color="#EF4444" />
-                                </View>
-                                <Text style={[styles.optionText, { color: '#EF4444' }]}>Delete</Text>
-                            </TouchableOpacity>
-
-                            <TouchableOpacity style={styles.cancelButton} onPress={onClose}>
-                                <Text style={styles.cancelButtonText}>Cancel</Text>
-                            </TouchableOpacity>
+        <BottomSheet visible={visible} onClose={onClose}>
+            {({ close }) => (
+                <View>
+                    {transaction ? (
+                        <View style={[styles.summary, { backgroundColor: colors.inputBackground }]}>
+                            <View style={[styles.summaryIcon, { backgroundColor: transaction.backgroundColor || colors.primaryLight }]}>
+                                <FontAwesome name={transaction.icon || 'tag'} size={20} color={transaction.iconColor || colors.primary} />
+                            </View>
+                            <View style={styles.summaryText}>
+                                <Text style={[styles.summaryTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+                                    {transaction.title}
+                                </Text>
+                                <Text style={[styles.summarySub, { color: colors.textSecondary }]} numberOfLines={1}>
+                                    {[typeLabel, transaction.time].filter(Boolean).join(' · ')}
+                                </Text>
+                            </View>
+                            <Text
+                                style={[styles.summaryAmount, { color: typeColor }]}
+                                numberOfLines={1}
+                                adjustsFontSizeToFit
+                            >
+                                {sign}{currencySymbol}{rawAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                            </Text>
                         </View>
-                    </TouchableWithoutFeedback>
+                    ) : (
+                        <Text style={[styles.title, { color: colors.textPrimary }]}>Transaction options</Text>
+                    )}
+
+                    <View style={styles.actionsRow}>
+                        <View style={styles.actionItem}>
+                            <ScalePressable
+                                style={[styles.actionCircle, { backgroundColor: colors.primaryLight, borderColor: withAlpha(colors.primary, 0.25) }]}
+                                onPress={() => close(onEdit)}
+                                scaleTo={0.9}
+                                accessibilityRole="button"
+                                accessibilityLabel="Edit transaction"
+                            >
+                                <FontAwesome name="pencil" size={24} color={colors.primary} />
+                            </ScalePressable>
+                            <Text style={[styles.actionText, { color: colors.textPrimary }]}>Edit</Text>
+                        </View>
+
+                        <View style={styles.actionItem}>
+                            <ScalePressable
+                                style={[styles.actionCircle, { backgroundColor: colors.expenseLight, borderColor: withAlpha(colors.expense, 0.25) }]}
+                                onPress={onDelete}
+                                scaleTo={0.9}
+                                accessibilityRole="button"
+                                accessibilityLabel="Delete transaction"
+                            >
+                                <FontAwesome name="trash-o" size={26} color={colors.expense} />
+                            </ScalePressable>
+                            <Text style={[styles.actionText, { color: colors.expense }]}>Delete</Text>
+                        </View>
+                    </View>
+
+                    <ScalePressable
+                        style={[styles.cancelButton, { borderColor: colors.border }]}
+                        onPress={() => close()}
+                    >
+                        <Text style={[styles.cancelButtonText, { color: colors.textSecondary }]}>Cancel</Text>
+                    </ScalePressable>
                 </View>
-            </TouchableWithoutFeedback>
-        </Modal>
+            )}
+        </BottomSheet>
     );
 };
 
 const styles = StyleSheet.create({
-    modalOverlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
-        justifyContent: 'flex-end',
-    },
-    modalContent: {
-        backgroundColor: '#FFFFFF',
-        borderTopLeftRadius: 24,
-        borderTopRightRadius: 24,
-        padding: 20,
-        paddingBottom: 40,
-    },
-    handleBar: {
-        width: 48,
-        height: 4,
-        backgroundColor: '#E5E5E5',
-        borderRadius: 2,
-        alignSelf: 'center',
-        marginBottom: 20,
-    },
-    modalTitle: {
-        fontSize: 18,
-        fontWeight: 'bold',
-        color: '#000000',
-        marginBottom: 20,
-        textAlign: 'center',
-    },
-    optionButton: {
-        flexDirection: 'row',
+    title: { fontSize: ms(18), fontWeight: '700', marginBottom: 16, textAlign: 'center' },
+    summary: { flexDirection: 'row', alignItems: 'center', padding: 14, borderRadius: 20, marginBottom: 16 },
+    summaryIcon: { width: 46, height: 46, borderRadius: 15, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+    summaryText: { flex: 1, marginRight: 10 },
+    summaryTitle: { fontSize: ms(16), fontWeight: '700', marginBottom: 2 },
+    summarySub: { fontSize: ms(13) },
+    summaryAmount: { fontSize: ms(18), fontWeight: '800', maxWidth: '40%' },
+    actionsRow: { flexDirection: 'row', justifyContent: 'center', gap: 56, paddingVertical: 8, marginBottom: 18 },
+    actionItem: { alignItems: 'center' },
+    actionCircle: {
+        width: 68,
+        height: 68,
+        borderRadius: 34,
+        borderWidth: 1.5,
         alignItems: 'center',
-        paddingVertical: 16,
-        paddingHorizontal: 12,
-        borderRadius: 12,
-        marginBottom: 12,
-        backgroundColor: '#F9F9F9',
-    },
-    iconContainer: {
-        width: 40,
-        height: 40,
-        borderRadius: 20,
         justifyContent: 'center',
-        alignItems: 'center',
-        marginRight: 16,
+        marginBottom: 10,
     },
-    optionText: {
-        fontSize: 16,
-        fontWeight: '600',
-        color: '#000000',
-    },
-    cancelButton: {
-        paddingVertical: 16,
-        borderRadius: 12,
-        marginTop: 8,
-        alignItems: 'center',
-    },
-    cancelButtonText: {
-        fontSize: 16,
-        fontWeight: '600',
-        color: '#999999',
-    },
+    actionText: { fontSize: ms(14), fontWeight: '600' },
+    cancelButton: { paddingVertical: 15, borderRadius: 18, borderWidth: 1, alignItems: 'center' },
+    cancelButtonText: { fontSize: ms(16), fontWeight: '600' },
 });
 
 export default TransactionActionModal;

@@ -1,3 +1,4 @@
+import React from 'react';
 import { useState, useEffect } from 'react';
 import {
     StyleSheet,
@@ -15,7 +16,6 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 import CommonButton from '../../components/CommonButton';
 import CustomInput from '../../components/CustomInput';
 import PasswordInput from '../../components/PasswordInput';
-import Colors from '../../constant/Colors';
 import CustomeFonts from '../../constant/CustomeFonts';
 import CustomeTitle from '../../components/CustomeTitle';
 import LoadingActivityIndicator from '../../components/LoadingActivityIndicator';
@@ -23,8 +23,13 @@ import ErrorDialog from '../../components/ErrorDialog';
 import { getErrorMessage } from '../../constant/HelperFun';
 
 import { loginUser, resetError } from "../../utils/authSlice";
+import useAppTheme from '../../utils/useAppTheme';
+import { headerTop, ms, contentContainer } from '../../utils/responsive';
+import { FadeInView } from '../../components/Motion';
 
 export default function LoginScreen() {
+    const { colors } = useAppTheme();
+    const styles = React.useMemo(() => makeStyles(colors), [colors]);
     const dispatch = useDispatch();
     const { loading, loginError } = useSelector((state) => state.auth);
 
@@ -95,12 +100,17 @@ export default function LoginScreen() {
 
                 {/* Form */}
                 <View style={styles.form}>
+                    <FadeInView>
+                        <Text style={styles.welcomeTitle}>Welcome back 👋</Text>
+                        <Text style={styles.welcomeSubtitle}>Log in to keep track of every cent.</Text>
+                    </FadeInView>
                     {/* Email Input */}
                     <CustomInput
                         placeholder="Email"
                         value={email}
                         onChangeText={setEmail}
                         keyboardType="email-address"
+                        icon="mail-outline"
                     />
 
                     {/* Password Input */}
@@ -153,18 +163,31 @@ export default function LoginScreen() {
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (c) => StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: Colors.Background,
+        backgroundColor: c.background,
     },
     scrollContent: {
         flexGrow: 1,
         paddingHorizontal: 20,
+        ...contentContainer,
     },
     form: {
         flex: 1,
-        paddingTop: 60,
+        paddingTop: 40,
+    },
+    welcomeTitle: {
+        fontSize: ms(28),
+        color: c.textPrimary,
+        fontFamily: CustomeFonts.FunnelDisplay_Bold,
+        marginBottom: 6,
+    },
+    welcomeSubtitle: {
+        fontSize: 15,
+        color: c.textSecondary,
+        fontFamily: CustomeFonts.FunnelDisplay_Regular,
+        marginBottom: 32,
     },
     forgotPasswordContainer: {
         alignItems: 'center',
@@ -172,7 +195,7 @@ const styles = StyleSheet.create({
     },
     forgotPasswordText: {
         fontSize: 14,
-        color: Colors.Primary,
+        color: c.primary,
         fontFamily: CustomeFonts.FunnelDisplay_SemiBold
     },
     signUpContainer: {
@@ -182,18 +205,18 @@ const styles = StyleSheet.create({
     },
     signUpText: {
         fontSize: 14,
-        color: Colors.TextGray,
+        color: c.textSecondary,
         fontFamily: CustomeFonts.FunnelDisplay_Regular
     },
     signUpLink: {
         fontSize: 14,
-        color: Colors.Primary,
-        textDecorationLine: 'underline',
+        color: c.primary,
+        fontWeight: '700',
         fontFamily: CustomeFonts.FunnelDisplay_Regular
     },
 
     errorText: {
-        color: Colors.Red,
+        color: c.expense,
         textAlign: "center",
         marginVertical: hp(1),
     },

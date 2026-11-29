@@ -1,26 +1,28 @@
+// Legacy static colours. New code should use useAppTheme() instead, which follows the
+// palette and light/dark mode chosen in Settings. These values match the default
+// palette (Ocean Teal, light) so anything still importing this file looks consistent.
+import { buildColors } from './Palettes';
+
+const c = buildColors('ocean', 'light');
+
 const Colors = {
-  Primary: "#FF8F8F",
-  Secondary: "#FFDADA",
-  Background: "#FFFFFF",
+    Primary: c.primary,
+    Secondary: c.primaryLight,
+    Background: c.background,
 
-  // Gradient Colors
-  GradientStart: "#FF8F8F",
-  GradientMiddle: "#FF6F61",
-  GradientEnd: "#FFC0CB",
+    GradientStart: c.gradient[0],
+    GradientMiddle: c.gradient[1],
+    GradientEnd: c.gradient[2],
 
-  //Text Colors
-  TextPrimary: "#FFFFFF",
-  TextSecondary: "#FF6F61",
-  TextBlack: "#000000",
-  TextGray: "#999999",
+    TextPrimary: '#FFFFFF',
+    TextSecondary: c.primaryDark,
+    TextBlack: c.textPrimary,
+    TextGray: c.textSecondary,
 
-  //Border Colors
-  BorderLight: "#F0F0F0",
-  BorderDark: "#E0E0E0",
+    BorderLight: c.divider,
+    BorderDark: c.border,
 
-  // Error Colors
-  Red: "#FF4C4C",
-
+    Red: c.expense,
 };
 
 export default Colors;

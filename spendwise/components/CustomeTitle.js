@@ -1,20 +1,21 @@
-import { StyleSheet, Text, View, TouchableOpacity } from 'react-native'
-import React from 'react'
-import Colors from '../constant/Colors'
-import CustomeFonts from '../constant/CustomeFonts';
+import { StyleSheet, Text, View, TouchableOpacity } from 'react-native';
+import React from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
+import { headerTop } from "../utils/responsive";
+import CustomeFonts from '../constant/CustomeFonts';
+import useAppTheme from '../utils/useAppTheme';
 
 export default function CustomeTitle({ title, goBack }) {
+    const { colors } = useAppTheme();
     return (
         <View style={styles.header}>
-            <TouchableOpacity onPress={goBack} style={styles.backButton}>
-                <Ionicons name="arrow-back" size={24} color={Colors.TextBlack} />
+            <TouchableOpacity onPress={goBack} style={[styles.backButton, { backgroundColor: colors.cardBackground, borderColor: colors.border }]}>
+                <Ionicons name="arrow-back" size={22} color={colors.textPrimary} />
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>{title}</Text>
+            <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>{title}</Text>
             <View style={styles.placeholder} />
         </View>
-    )
+    );
 }
 
 const styles = StyleSheet.create({
@@ -22,17 +23,21 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        paddingTop: hp(3),
+        paddingTop: headerTop(4),
     },
     backButton: {
-        padding: 8,
+        width: 44,
+        height: 44,
+        borderRadius: 14,
+        borderWidth: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     headerTitle: {
         fontSize: 20,
-        color: Colors.TextBlack,
-        fontFamily: CustomeFonts.FunnelDisplay_SemiBold
+        fontFamily: CustomeFonts.FunnelDisplay_SemiBold,
     },
     placeholder: {
-        width: wp("8%"),
+        width: 44,
     },
-})
+});

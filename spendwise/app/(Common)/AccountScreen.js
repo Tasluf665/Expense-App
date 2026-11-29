@@ -2,11 +2,15 @@ import React, { useState, useCallback } from 'react';
 import { StyleSheet, Text, View, FlatList, TouchableOpacity, ScrollView, ActivityIndicator } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
-import BG from '../../assets/svg/BG';
 
 import { supabase } from '../../lib/supabase';
 import { useSelector } from 'react-redux';
-import { getColors } from '../../utils/themeSlice';
+import useAppTheme from '../../utils/useAppTheme';
+import { headerTop, ms, contentContainer } from '../../utils/responsive';
+import { withAlpha } from '../../constant/Palettes';
+import { FadeInView, stagger, CountUpText } from '../../components/Motion';
+import CommonButton from '../../components/CommonButton';
+import { LinearGradient } from 'expo-linear-gradient';
 
 export default function AccountScreen() {
     const router = useRouter();
@@ -14,8 +18,8 @@ export default function AccountScreen() {
     const [loading, setLoading] = useState(true);
     const [totalBalance, setTotalBalance] = useState(0);
     const currencySymbol = useSelector((state) => state.currency.symbol);
-    const themeMode = useSelector((state) => state.theme.mode);
-    const colors = getColors(themeMode);
+    const { colors: colors, mode: themeMode } = useAppTheme();
+    const styles = React.useMemo(() => makeStyles(colors), [colors]);
 
     const fetchWallets = async () => {
         try {
@@ -61,31 +65,26 @@ export default function AccountScreen() {
             {/* Top Navigation */}
             <View style={[styles.topBar, { borderBottomColor: colors.border }]}>
                 <TouchableOpacity onPress={() => router.back()}>
-                    <FontAwesome name="arrow-left" size={24} color={colors.textPrimary} />
+                    <FontAwesome name="arrow-left" size={22} color={colors.textPrimary} />
                 </TouchableOpacity>
-                <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Account</Text>
+                <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Wallets</Text>
                 <View style={{ width: 24 }} />
             </View>
 
             {/* Balance Header */}
-            <View style={styles.header}>
-                <View style={[styles.headerBackground]}>
-                    <View style={{ position: 'absolute', width: '100%', height: '100%', opacity: 1 }}>
-                        {/* Removed opacity from View, handle in SVG or assume SVG is light enough. Actually, previous was 0.1 on image. Let's try 0.5 for SVG? or just let it be. */}
-                        <BG width="100%" height="100%" preserveAspectRatio="none" />
-                    </View>
-                    <View style={{ alignItems: 'center', paddingVertical: 20 }}>
-                        <Text style={[styles.balanceLabel, { color: colors.textSecondary }]}>Account Balance</Text>
-                        <Text style={[styles.balanceAmount, { color: colors.textPrimary }]}>{currencySymbol}{totalBalance.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</Text>
-                    </View>
-                </View>
-            </View>
+            <FadeInView style={styles.header}>
+                <LinearGradient colors={colors.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[styles.headerBackground, { shadowColor: colors.primary }]}>
+                    <View style={styles.heroBlob} />
+                    <Text style={styles.balanceLabel}>Total across {wallets.length} wallet{wallets.length === 1 ? '' : 's'}</Text>
+                    <CountUpText value={totalBalance} prefix={currencySymbol} style={styles.balanceAmount} />
+                </LinearGradient>
+            </FadeInView>
             {/* Account List */}
             <ScrollView style={styles.listContainer}>
-                {wallets.map((account) => (
+                {wallets.map((account, index) => (
+                    <FadeInView key={account.id} delay={stagger(index)}>
                     <TouchableOpacity
-                        key={account.id}
-                        style={styles.accountItem}
+                        style={[styles.accountItem, { backgroundColor: colors.cardBackground, borderColor: colors.border }]}
                         onPress={() => router.push({
                             pathname: '/(Common)/AccountDetails',
                             params: {
@@ -100,76 +99,92 @@ export default function AccountScreen() {
                     >
                         <View style={styles.accountLeft}>
                             {/* Icon with dynamic background */}
-                            <View style={[styles.iconContainer, { backgroundColor: (account.color || '#7F3DFF') + '1A' }]}>
-                                <FontAwesome name={account.icon || 'bank'} size={20} color={account.color || '#7F3DFF'} />
+                            <View style={[styles.iconContainer, { backgroundColor: withAlpha(account.color || colors.primary, 0.12) }]}>
+                                <FontAwesome name={account.icon || 'bank'} size={20} color={account.color || colors.primary} />
                             </View>
                             <Text style={[styles.accountName, { color: colors.textPrimary }]}>{account.name}</Text>
                         </View>
-                        <Text style={[styles.accountAmount, { color: colors.textPrimary }]}>{currencySymbol}{account.amount.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</Text>
+                        <Text style={[styles.accountAmount, { color: Number(account.amount) < 0 ? colors.expense : colors.textPrimary }]}>{currencySymbol}{Number(account.amount).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</Text>
                     </TouchableOpacity>
+                    </FadeInView>
                 ))}
+                <View style={{ height: 20 }} />
             </ScrollView>
 
             {/* Add Button */}
             <View style={styles.footer}>
-                <TouchableOpacity style={styles.addButton} onPress={() => router.push('/(Common)/AddNewWallet')}>
-                    <FontAwesome name="plus" size={16} color="#FFFFFF" />
-                    <Text style={styles.addButtonText}>Add new wallet</Text>
-                </TouchableOpacity>
+                <CommonButton title="+  Add new wallet" onPress={() => router.push('/(Common)/AddNewWallet')} />
             </View>
         </View>
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (c) => StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: c.background,
     },
     topBar: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
         paddingHorizontal: 20,
-        paddingTop: 60,
+        paddingTop: headerTop(12),
+        paddingBottom: 16,
         zIndex: 10,
     },
     headerTitle: {
         fontSize: 18,
         fontWeight: '600',
-        color: '#000',
+        color: c.textPrimary,
     },
     balanceLabel: {
         fontSize: 14,
-        color: '#91919F',
+        color: 'rgba(255,255,255,0.8)',
         marginBottom: 8,
     },
     balanceAmount: {
-        fontSize: 40,
-        fontWeight: 'bold',
-        color: '#000000',
+        fontSize: ms(34),
+        fontWeight: '800',
+        color: '#FFFFFF',
     },
     header: {
-        paddingHorizontal: 0,
+        ...contentContainer,
+        paddingHorizontal: 20,
         marginBottom: 20,
-        height: '22%'
     },
     headerBackground: {
-        borderRadius: 20, // Card like appearance
-        width: '100%',
-        height: '100%'
+        borderRadius: 28,
+        paddingVertical: 28,
+        alignItems: 'center',
+        overflow: 'hidden',
+        shadowOffset: { width: 0, height: 12 },
+        shadowOpacity: 0.28,
+        shadowRadius: 20,
+        elevation: 8,
+    },
+    heroBlob: {
+        position: 'absolute',
+        width: 200,
+        height: 200,
+        borderRadius: 100,
+        top: -70,
+        right: -50,
+        backgroundColor: 'rgba(255,255,255,0.09)',
     },
     listContainer: {
         flex: 1,
         paddingHorizontal: 20,
+        ...contentContainer,
     },
     accountItem: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        paddingVertical: 16,
-        borderBottomWidth: 1,
-        borderBottomColor: '#F5F5F5',
+        padding: 14,
+        borderRadius: 20,
+        borderWidth: 1,
+        marginBottom: 10,
     },
     accountLeft: {
         flexDirection: 'row',
@@ -184,21 +199,22 @@ const styles = StyleSheet.create({
         marginRight: 16,
     },
     accountName: {
-        fontSize: 18,
+        fontSize: 16,
         fontWeight: '600',
-        color: '#000000',
+        color: c.textPrimary,
     },
     accountAmount: {
-        fontSize: 18,
-        fontWeight: '600',
-        color: '#000000',
+        fontSize: 16,
+        fontWeight: '700',
+        color: c.textPrimary,
     },
     footer: {
+        ...contentContainer,
         padding: 20,
-        paddingBottom: "15%",
+        paddingBottom: 36,
     },
     addButton: {
-        backgroundColor: '#7F3DFF',
+        backgroundColor: c.primary,
         borderRadius: 16,
         paddingVertical: 16,
         flexDirection: 'row',
@@ -207,7 +223,7 @@ const styles = StyleSheet.create({
         gap: 8,
     },
     addButtonText: {
-        color: '#FFFFFF',
+        color: c.onPrimary,
         fontSize: 18,
         fontWeight: '600',
     },

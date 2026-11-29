@@ -1,39 +1,50 @@
 import React, { useState } from 'react';
 import { StyleSheet, View, TextInput, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-
-import Colors from '../constant/Colors';
 import CustomeFonts from '../constant/CustomeFonts';
+import useAppTheme from '../utils/useAppTheme';
 
 export default function PasswordInput({
     placeholder = 'Password',
     value,
     onChangeText,
+    icon = 'lock-closed-outline',
     style,
     ...props
 }) {
+    const { colors } = useAppTheme();
     const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+    const [focused, setFocused] = useState(false);
 
     return (
-        <View style={styles.inputContainer}>
+        <View
+            style={[
+                styles.inputContainer,
+                {
+                    backgroundColor: colors.cardBackground,
+                    borderColor: focused ? colors.primary : colors.border,
+                },
+                focused && { shadowColor: colors.primary, ...styles.focusShadow },
+            ]}
+        >
+            {icon && <Ionicons name={icon} size={20} color={focused ? colors.primary : colors.textMuted} style={styles.icon} />}
             <TextInput
-                style={[styles.input, styles.passwordInput, style]}
+                style={[styles.input, { color: colors.textPrimary }, style]}
                 placeholder={placeholder}
-                placeholderTextColor={Colors.TextGray}
+                placeholderTextColor={colors.textMuted}
                 value={value}
                 onChangeText={onChangeText}
                 secureTextEntry={!isPasswordVisible}
                 autoCapitalize="none"
+                onFocus={() => setFocused(true)}
+                onBlur={() => setFocused(false)}
                 {...props}
             />
-            <TouchableOpacity
-                style={styles.eyeIcon}
-                onPress={() => setIsPasswordVisible(!isPasswordVisible)}
-            >
+            <TouchableOpacity style={styles.eyeIcon} onPress={() => setIsPasswordVisible(!isPasswordVisible)}>
                 <Ionicons
                     name={isPasswordVisible ? 'eye-off-outline' : 'eye-outline'}
-                    size={24}
-                    color={Colors.TextGray}
+                    size={22}
+                    color={colors.textMuted}
                 />
             </TouchableOpacity>
         </View>
@@ -42,26 +53,32 @@ export default function PasswordInput({
 
 const styles = StyleSheet.create({
     inputContainer: {
-        marginBottom: 20,
-        position: 'relative',
+        flexDirection: 'row',
+        alignItems: 'center',
+        height: 58,
+        borderWidth: 1.5,
+        borderRadius: 16,
+        paddingLeft: 18,
+        paddingRight: 8,
+        marginBottom: 16,
+    },
+    focusShadow: {
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.12,
+        shadowRadius: 10,
+        elevation: 2,
+    },
+    icon: {
+        marginRight: 12,
     },
     input: {
-        height: 56,
-        borderWidth: 1,
-        borderColor: Colors.BorderDark,
-        borderRadius: 16,
-        paddingHorizontal: 20,
+        flex: 1,
+        height: '100%',
         fontSize: 16,
-        backgroundColor: Colors.Background,
-        fontFamily: CustomeFonts.FunnelDisplay_Regular
-    },
-    passwordInput: {
-        paddingRight: 60,
+        fontFamily: CustomeFonts.FunnelDisplay_Regular,
+        outlineStyle: 'none',
     },
     eyeIcon: {
-        position: 'absolute',
-        right: 20,
-        top: 8,
-        padding: 8,
+        padding: 10,
     },
 });

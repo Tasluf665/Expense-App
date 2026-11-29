@@ -4,14 +4,15 @@ import { useRouter } from 'expo-router';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useSelector, useDispatch } from 'react-redux';
 import { setCurrency } from '../../utils/currencySlice';
-import { getColors } from '../../utils/themeSlice';
+import useAppTheme from '../../utils/useAppTheme';
+import { headerTop, ms, contentContainer } from '../../utils/responsive';
 
 export default function CurrencyScreen() {
     const router = useRouter();
     const dispatch = useDispatch();
     const selectedCurrency = useSelector((state) => state.currency.selectedCurrency);
-    const themeMode = useSelector((state) => state.theme.mode);
-    const colors = getColors(themeMode);
+    const { colors: colors, mode: themeMode } = useAppTheme();
+    const styles = React.useMemo(() => makeStyles(colors), [colors]);
 
     const currencies = [
         { code: 'USD', name: 'United States' },
@@ -60,25 +61,25 @@ export default function CurrencyScreen() {
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (c) => StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: c.background,
     },
     topBar: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
         paddingHorizontal: 20,
-        paddingTop: 60,
+        paddingTop: headerTop(16),
         paddingBottom: 20,
         borderBottomWidth: 1,
-        borderBottomColor: '#F6F6F6',
+        borderBottomColor: c.border,
     },
     headerTitle: {
         fontSize: 18,
         fontWeight: '600',
-        color: '#000',
+        color: c.textPrimary,
     },
     content: {
         flex: 1,
@@ -94,6 +95,6 @@ const styles = StyleSheet.create({
     itemTitle: {
         fontSize: 16,
         fontWeight: '500',
-        color: '#0D0E0F',
+        color: c.textPrimary,
     },
 });

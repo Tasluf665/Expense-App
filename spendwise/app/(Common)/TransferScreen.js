@@ -15,26 +15,32 @@ import { LinearGradient } from 'expo-linear-gradient';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { supabase } from '../../lib/supabase';
+import { showMessage } from '../../utils/dialogs';
 import { useSelector } from 'react-redux';
-import { getColors } from '../../utils/themeSlice';
+import useAppTheme from '../../utils/useAppTheme';
+import { headerTop, ms, contentContainer } from '../../utils/responsive';
 import { format } from 'date-fns';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DatePickerField from '../../components/DatePickerField';
+import CommonButton from '../../components/CommonButton';
+import { FadeInView } from '../../components/Motion';
+import { withAlpha } from '../../constant/Palettes';
 
 export default function TransferScreen() {
     const params = useLocalSearchParams();
     const router = useRouter();
+    const { colors } = useAppTheme();
+    const styles = React.useMemo(() => makeStyles(colors), [colors]);
     const currencySymbol = useSelector((state) => state.currency.symbol);
     const isEditMode = params.mode === 'edit';
 
     const [amount, setAmount] = useState('');
     const [description, setDescription] = useState('');
-    const [date, setDate] = useState(new Date());
+    const [date, setDate] = useState(params.date ? new Date(params.date) : new Date());
     const [fromWallet, setFromWallet] = useState(null);
     const [toWallet, setToWallet] = useState(null);
     const [showFromDropdown, setShowFromDropdown] = useState(false);
     const [showToDropdown, setShowToDropdown] = useState(false);
     const [wallets, setWallets] = useState([]);
-    const [showDatePicker, setShowDatePicker] = useState(false);
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
@@ -58,7 +64,7 @@ export default function TransferScreen() {
                 }
             } catch (error) {
                 console.error('Error fetching wallets:', error);
-                Alert.alert('Error', 'Failed to load wallets');
+                showMessage('Error', 'Failed to load wallets');
             }
         };
         fetchWallets();
@@ -66,17 +72,17 @@ export default function TransferScreen() {
 
     const handleTransfer = async () => {
         if (!amount || !fromWallet || !toWallet) {
-            Alert.alert('Error', 'Please fill all required fields');
+            showMessage('Error', 'Please fill all required fields');
             return;
         }
 
         if (fromWallet.id === toWallet.id) {
-            Alert.alert('Error', 'Cannot transfer to the same wallet');
+            showMessage('Error', 'Cannot transfer to the same wallet');
             return;
         }
 
         const transferAmount = parseFloat(amount);
-        let availableBalance = fromWallet.amount;
+        let availableBalance = Number(fromWallet.amount) || 0;
 
         // If editing and source wallet is same, add back old amount to check availability properly
         if (isEditMode && fromWallet.id === params.from_wallet_id) {
@@ -84,7 +90,7 @@ export default function TransferScreen() {
         }
 
         if (transferAmount > availableBalance) {
-            Alert.alert('Error', 'Insufficient funds in source wallet');
+            showMessage('Error', 'Insufficient funds in source wallet');
             return;
         }
 
@@ -111,7 +117,7 @@ export default function TransferScreen() {
                     .eq('id', params.id);
                 if (updateError) throw updateError;
 
-                Alert.alert('Success', 'Transfer updated successfully');
+                showMessage('Success', 'Transfer updated successfully');
 
             } else {
                 // DB Trigger handles wallet updates now
@@ -121,14 +127,14 @@ export default function TransferScreen() {
 
                 if (transferError) throw transferError;
 
-                Alert.alert('Success', 'Transfer completed successfully');
+                showMessage('Success', 'Transfer completed successfully');
             }
 
             router.back();
 
         } catch (error) {
             console.error('Transfer error:', error);
-            Alert.alert('Error', 'Failed to complete transfer: ' + error.message);
+            showMessage('Error', 'Failed to complete transfer: ' + error.message);
         } finally {
             setLoading(false);
         }
@@ -142,7 +148,7 @@ export default function TransferScreen() {
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
                 {/* Header */}
                 <LinearGradient
-                    colors={['#0077FF', '#0055CC']}
+                    colors={colors.transferGradient}
                     style={styles.header}
                 >
                     <View style={styles.headerTop}>
@@ -181,11 +187,11 @@ export default function TransferScreen() {
                             <Text style={[styles.inputText, fromWallet && styles.selectedText]}>
                                 {fromWallet ? fromWallet.name : 'Select Wallet'}
                             </Text>
-                            <FontAwesome name="chevron-down" size={16} color="#B0B0B0" />
+                            <FontAwesome name="chevron-down" size={14} color={colors.textMuted} />
                         </TouchableOpacity>
 
                         {showFromDropdown && (
-                            <View style={styles.dropdownMenu}>
+                            <FadeInView duration={220} from={-6} style={styles.dropdownMenu}>
                                 {wallets.map((wallet) => (
                                     <TouchableOpacity
                                         key={wallet.id}
@@ -195,14 +201,14 @@ export default function TransferScreen() {
                                             setShowFromDropdown(false);
                                         }}
                                     >
-                                        <View style={[styles.iconContainer, { backgroundColor: wallet.color + '20' }]}>
+                                        <View style={[styles.iconContainer, { backgroundColor: withAlpha(wallet.color || colors.primary, 0.14) }]}>
                                             <FontAwesome name={wallet.icon || 'bank'} size={14} color={wallet.color} />
                                         </View>
                                         <Text style={styles.dropdownItemText}>{wallet.name}</Text>
                                         <Text style={styles.balanceText}>{currencySymbol}{wallet.amount}</Text>
                                     </TouchableOpacity>
                                 ))}
-                            </View>
+                            </FadeInView>
                         )}
                     </View>
 
@@ -219,11 +225,11 @@ export default function TransferScreen() {
                             <Text style={[styles.inputText, toWallet && styles.selectedText]}>
                                 {toWallet ? toWallet.name : 'Select Wallet'}
                             </Text>
-                            <FontAwesome name="chevron-down" size={16} color="#B0B0B0" />
+                            <FontAwesome name="chevron-down" size={14} color={colors.textMuted} />
                         </TouchableOpacity>
 
                         {showToDropdown && (
-                            <View style={styles.dropdownMenu}>
+                            <FadeInView duration={220} from={-6} style={styles.dropdownMenu}>
                                 {wallets
                                     .filter(w => !fromWallet || w.id !== fromWallet.id)
                                     .map((wallet) => (
@@ -235,13 +241,13 @@ export default function TransferScreen() {
                                                 setShowToDropdown(false);
                                             }}
                                         >
-                                            <View style={[styles.iconContainer, { backgroundColor: wallet.color + '20' }]}>
+                                            <View style={[styles.iconContainer, { backgroundColor: withAlpha(wallet.color || colors.primary, 0.14) }]}>
                                                 <FontAwesome name={wallet.icon || 'bank'} size={14} color={wallet.color} />
                                             </View>
                                             <Text style={styles.dropdownItemText}>{wallet.name}</Text>
                                         </TouchableOpacity>
                                     ))}
-                            </View>
+                            </FadeInView>
                         )}
                     </View>
 
@@ -250,7 +256,7 @@ export default function TransferScreen() {
                         <TextInput
                             style={styles.descriptionInput}
                             placeholder="Description"
-                            placeholderTextColor="#B0B0B0"
+                            placeholderTextColor={colors.textMuted}
                             value={description}
                             onChangeText={setDescription}
                             multiline
@@ -260,61 +266,39 @@ export default function TransferScreen() {
                     {/* Date Picker */}
                     <View style={{ marginTop: 16 }}>
                         <Text style={styles.inputLabel}>Date</Text>
-                        <TouchableOpacity
-                            style={styles.inputField}
-                            onPress={() => setShowDatePicker(true)}
-                        >
-                            <Text style={[styles.inputText, { color: '#000', fontWeight: '500' }]}>
-                                {format(date, 'dd MMM yyyy')}
-                            </Text>
-                            <FontAwesome name="calendar" size={16} color="#B0B0B0" />
-                        </TouchableOpacity>
+                        <DatePickerField value={date} onChange={setDate} />
                     </View>
 
-                    {showDatePicker && (
-                        <DateTimePicker
-                            value={date}
-                            mode="date"
-                            display="default"
-                            onChange={(event, selectedDate) => {
-                                setShowDatePicker(false);
-                                if (selectedDate) setDate(selectedDate);
-                            }}
-                        />
-                    )}
-
                     {/* Submit Button */}
-                    <TouchableOpacity
-                        style={styles.continueButton}
+                    <CommonButton
+                        title={isEditMode ? 'Update' : 'Continue'}
                         onPress={handleTransfer}
-                        disabled={loading}
-                    >
-                        {loading ? (
-                            <ActivityIndicator color="white" />
-                        ) : (
-                            <Text style={styles.continueButtonText}>{isEditMode ? 'Update' : 'Continue'}</Text>
-                        )}
-                    </TouchableOpacity>
+                        backgroundColor={colors.transfer}
+                        textColor={colors.onPrimary}
+                        loading={loading}
+                        style={styles.continueButton}
+                    />
                 </View>
             </ScrollView>
         </KeyboardAvoidingView>
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (c) => StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: c.cardBackground,
     },
     scrollContent: {
         paddingBottom: 20,
     },
     header: {
         padding: 20,
-        paddingTop: 50,
-        paddingBottom: 40,
+        paddingTop: headerTop(10),
+        paddingBottom: 64,
     },
     headerTop: {
+        ...contentContainer,
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
@@ -323,37 +307,45 @@ const styles = StyleSheet.create({
     headerTitle: {
         fontSize: 20,
         fontWeight: '600',
-        color: '#FFFFFF',
+        color: c.onPrimary,
     },
     amountLabel: {
+        ...contentContainer,
         fontSize: 16,
         color: 'rgba(255, 255, 255, 0.8)',
         marginBottom: 16,
     },
     amountInputContainer: {
+        ...contentContainer,
         flexDirection: 'row',
         alignItems: 'center',
     },
     currencySymbol: {
-        fontSize: 48,
+        fontSize: ms(44),
         fontWeight: 'bold',
-        color: '#FFFFFF',
+        color: c.onPrimary,
         marginRight: 8,
     },
     amountInput: {
         flex: 1,
-        fontSize: 48,
+        fontSize: ms(44),
         fontWeight: 'bold',
-        color: '#FFFFFF',
+        color: c.onPrimary,
         padding: 0,
     },
     formSection: {
+        ...contentContainer,
         paddingHorizontal: 20,
-        paddingTop: 30,
+        paddingTop: 28,
+        marginTop: -32,
+        paddingBottom: 32,
+        borderTopLeftRadius: 32,
+        borderTopRightRadius: 32,
+        backgroundColor: c.cardBackground,
     },
     inputLabel: {
         fontSize: 16,
-        color: '#91919F',
+        color: c.textMuted,
         marginBottom: 8,
     },
     inputField: {
@@ -363,16 +355,16 @@ const styles = StyleSheet.create({
         paddingVertical: 16,
         paddingHorizontal: 16,
         borderWidth: 1,
-        borderColor: '#E5E5E5',
+        borderColor: c.border,
         borderRadius: 12,
-        backgroundColor: '#F9F9F9',
+        backgroundColor: c.inputBackground,
     },
     inputText: {
         fontSize: 16,
-        color: '#B0B0B0',
+        color: c.textMuted,
     },
     selectedText: {
-        color: '#000000',
+        color: c.textPrimary,
         fontWeight: '500',
     },
     dropdownMenu: {
@@ -380,12 +372,12 @@ const styles = StyleSheet.create({
         top: 80,
         left: 0,
         right: 0,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: c.cardBackground,
         borderWidth: 1,
-        borderColor: '#E5E5E5',
+        borderColor: c.border,
         borderRadius: 12,
         zIndex: 3000,
-        shadowColor: "#000",
+        shadowColor: c.shadow,
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.1,
         shadowRadius: 12,
@@ -397,7 +389,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         padding: 12,
         borderBottomWidth: 1,
-        borderBottomColor: '#F0F0F0',
+        borderBottomColor: c.border,
     },
     iconContainer: {
         width: 30,
@@ -409,28 +401,28 @@ const styles = StyleSheet.create({
     },
     dropdownItemText: {
         fontSize: 16,
-        color: '#000',
+        color: c.textPrimary,
         flex: 1,
     },
     balanceText: {
         fontSize: 14,
-        color: '#91919F',
+        color: c.textSecondary,
     },
     descriptionInput: {
         borderWidth: 1,
-        borderColor: '#E5E5E5',
+        borderColor: c.border,
         borderRadius: 12,
         paddingHorizontal: 16,
         paddingVertical: 16,
         fontSize: 16,
-        color: '#000000',
+        color: c.textPrimary,
         marginBottom: 16,
-        backgroundColor: '#F9F9F9',
+        backgroundColor: c.inputBackground,
         minHeight: 80,
         textAlignVertical: 'top',
     },
     continueButton: {
-        backgroundColor: '#0077FF',
+        marginTop: 8,
         paddingVertical: 16,
         borderRadius: 12,
         justifyContent: 'center',
@@ -440,6 +432,6 @@ const styles = StyleSheet.create({
     continueButtonText: {
         fontSize: 18,
         fontWeight: '600',
-        color: '#FFFFFF',
+        color: c.onPrimary,
     },
 });

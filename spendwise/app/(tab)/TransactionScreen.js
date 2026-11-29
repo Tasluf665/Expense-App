@@ -8,10 +8,15 @@ import {
     SectionList,
     Modal,
     FlatList,
-    Alert,
+    Dimensions,
 } from 'react-native';
+import { withAlpha } from '../../constant/Palettes';
+import { FadeInView, ScalePressable, stagger } from '../../components/Motion';
+import { confirmAction, showMessage } from '../../utils/dialogs';
 import { useSelector } from 'react-redux';
-import { getColors } from '../../utils/themeSlice';
+import useAppTheme from '../../utils/useAppTheme';
+import BottomSheet from '../../components/BottomSheet';
+import { headerTop, ms, contentContainer } from '../../utils/responsive';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 
 import { useFocusEffect, router } from 'expo-router';
@@ -43,8 +48,8 @@ export default function TransactionScreen() {
     const [rawTransactions, setRawTransactions] = useState([]); // Declared rawTransactions state at the top
     const [loading, setLoading] = useState(true);
     const currencySymbol = useSelector((state) => state.currency.symbol);
-    const themeMode = useSelector((state) => state.theme.mode);
-    const colors = getColors(themeMode);
+    const { colors: colors, mode: themeMode } = useAppTheme();
+    const styles = React.useMemo(() => makeStyles(colors), [colors]);
 
     // Modal State
     const [modalVisible, setModalVisible] = useState(false);
@@ -63,17 +68,17 @@ export default function TransactionScreen() {
             return {
                 icon: foundCategory.icon,
                 color: foundCategory.color,
-                bg: foundCategory.color + '20'
+                bg: withAlpha(foundCategory.color, 0.14)
             };
         }
 
         const defaults = {
-            'Food': { icon: 'cutlery', color: '#FF5555', bg: '#FFE6E6' },
-            'Shopping': { icon: 'shopping-bag', color: '#FFA500', bg: '#FFF4E6' },
-            'Transfer': { icon: 'exchange', color: '#0077FF', bg: '#E0F2FE' },
+            'Food': { icon: 'cutlery', color: colors.expense, bg: colors.expenseLight },
+            'Shopping': { icon: 'shopping-bag', color: '#F59E0B', bg: withAlpha('#F59E0B', 0.14) },
+            'Transfer': { icon: 'exchange', color: colors.transfer, bg: colors.transferLight },
         };
 
-        return defaults[categoryName] || { icon: 'question', color: '#6B7280', bg: '#F3F4F6' };
+        return defaults[categoryName] || { icon: 'tag', color: colors.textSecondary, bg: colors.inputBackground };
     };
 
     // Filter Logic
@@ -144,10 +149,12 @@ export default function TransactionScreen() {
                     amount: Math.abs(curr.amount),
                     time: format(date, 'dd MMM, hh:mm a'),
                     icon: 'exchange',
-                    backgroundColor: '#E0F2FE', // Light Blue
-                    iconColor: '#0077FF',
+                    backgroundColor: colors.transferLight,
+                    iconColor: colors.transfer,
                     type: 'transfer',
-                    originalDate: curr.created_at
+                    originalDate: curr.created_at,
+                    from_wallet_id: curr.from_wallet_id,
+                    to_wallet_id: curr.to_wallet_id,
                 };
             } else {
                 const categoryStyle = getCategoryStyles(curr.category, curr.type);
@@ -161,7 +168,11 @@ export default function TransactionScreen() {
                     backgroundColor: categoryStyle.bg,
                     iconColor: categoryStyle.color,
                     type: curr.type,
-                    originalDate: curr.created_at
+                    originalDate: curr.created_at,
+                    category: curr.category,
+                    wallet: curr.wallet,
+                    wallet_id: curr.wallet_id,
+                    is_repeat: curr.is_repeat,
                 };
             }
 
@@ -174,7 +185,7 @@ export default function TransactionScreen() {
         }, []);
 
         setTransactionSections(grouped);
-    }, [rawTransactions, selectedMonth, filterBy, sortBy, selectedCategories, categories]); // Added categories dependency
+    }, [rawTransactions, selectedMonth, filterBy, sortBy, selectedCategories, categories, colors]); // Added categories dependency
 
     // Apply filters whenever state changes
     useEffect(() => {
@@ -279,95 +290,93 @@ export default function TransactionScreen() {
         setModalVisible(false);
         if (!selectedTransaction) return;
 
-        const screen = selectedTransaction.type === 'expense' ? '/(Common)/ExpenseScreen' : '/(Common)/IncomeScreen';
-
-        router.push({
-            pathname: screen,
-            params: {
-                id: selectedTransaction.id,
-                mode: 'edit',
-                amount: selectedTransaction.amount.toString(),
-                category: selectedTransaction.category,
-                description: selectedTransaction.description || '',
-                wallet: selectedTransaction.wallet,
-                is_repeat: selectedTransaction.is_repeat?.toString(),
-            }
-        });
+        const t = selectedTransaction;
+        const params = {
+            id: t.id,
+            mode: 'edit',
+            amount: Math.abs(t.amount).toString(),
+            category: t.category,
+            description: t.type === 'transfer' ? (rawTransactions.find(r => r.id === t.id)?.description || '') : (rawTransactions.find(r => r.id === t.id)?.description || ''),
+            date: t.originalDate,
+        };
+        let screen;
+        if (t.type === 'expense' || t.type === 'income') {
+            screen = t.type === 'expense' ? '/(Common)/ExpenseScreen' : '/(Common)/IncomeScreen';
+            params.wallet_id = t.wallet_id;
+            params.wallet = t.wallet;
+            params.is_repeat = t.is_repeat?.toString();
+        } else {
+            screen = '/(Common)/TransferScreen';
+            params.from_wallet_id = t.from_wallet_id;
+            params.to_wallet_id = t.to_wallet_id;
+        }
+        router.push({ pathname: screen, params });
     };
 
     const handleDelete = () => {
         if (!selectedTransaction) return;
 
-        Alert.alert(
-            "Delete Transaction",
-            "Are you sure you want to delete this transaction?",
-            [
-                { text: "Cancel", style: "cancel" },
-                {
-                    text: "Delete",
-                    style: "destructive",
-                    onPress: async () => {
-                        try {
-                            const table = selectedTransaction.type === 'expense' ? 'expenses' : 'income';
-                            const { error } = await supabase
-                                .from(table)
-                                .delete()
-                                .eq('id', selectedTransaction.id);
+        confirmAction({
+            title: "Delete Transaction",
+            message: "Are you sure you want to delete this transaction?",
+            confirmText: "Delete",
+            destructive: true,
+            onConfirm: async () => {
+                try {
+                    const table = selectedTransaction.type === 'expense'
+                        ? 'expenses'
+                        : selectedTransaction.type === 'transfer' ? 'transfers' : 'income';
+                    const { error } = await supabase
+                        .from(table)
+                        .delete()
+                        .eq('id', selectedTransaction.id);
 
-                            if (error) throw error;
+                    if (error) throw error;
 
-                            setModalVisible(false);
-                            fetchTransactions(); // Refresh data
-                            Alert.alert("Success", "Transaction deleted successfully");
-                        } catch (error) {
-                            console.error("Error deleting transaction:", error);
-                            Alert.alert("Error", "Failed to delete transaction");
-                        }
-                    }
+                    setModalVisible(false);
+                    fetchTransactions(); // Refresh data
+                    showMessage("Deleted", "Transaction deleted successfully");
+                } catch (error) {
+                    console.error("Error deleting transaction:", error);
+                    showMessage("Error", "Failed to delete transaction");
                 }
-            ]
-        );
+            }
+        });
     };
 
-    const renderTransactionItem = ({ item }) => (
-        <TouchableOpacity
-            style={styles.transactionItem}
-            onPress={() => handleTransactionPress(item)}
-        >
-            <View
-                style={[
-                    styles.transactionIcon,
-                    { backgroundColor: item.backgroundColor },
-                ]}
+    const renderTransactionItem = ({ item, index }) => (
+        <FadeInView delay={stagger(index, 35, 300)}>
+            <ScalePressable
+                style={[styles.transactionItem, { backgroundColor: colors.cardBackground }]}
+                onPress={() => handleTransactionPress(item)}
+                scaleTo={0.98}
             >
-                <FontAwesome
-                    name={item.icon}
-                    size={24}
-                    color={item.iconColor}
-                />
-            </View>
-            <View style={styles.transactionDetails}>
-                <Text style={[styles.transactionTitle, { color: colors.textPrimary }]}>{item.title}</Text>
-                <Text style={[styles.transactionDescription, { color: colors.textSecondary }]}>
-                    {item.description}
-                </Text>
-            </View>
-            <View style={styles.transactionRight}>
-                <Text
-                    style={[
-                        styles.transactionAmount,
-                        { color: item.type === 'expense' ? '#FF5555' : item.type === 'income' ? '#00D09E' : '#0077FF' },
-                    ]}
-                >
-                    {item.type === 'expense' ? '-' : item.type === 'income' ? '+' : ''}{currencySymbol}{Math.abs(item.amount)}
-                </Text>
-                <Text style={[styles.transactionTime, { color: colors.textSecondary }]}>{item.time}</Text>
-            </View>
-        </TouchableOpacity>
+                <View style={[styles.transactionIcon, { backgroundColor: item.backgroundColor }]}>
+                    <FontAwesome name={item.icon} size={20} color={item.iconColor} />
+                </View>
+                <View style={styles.transactionDetails}>
+                    <Text style={[styles.transactionTitle, { color: colors.textPrimary }]} numberOfLines={1}>{item.title}</Text>
+                    <Text style={[styles.transactionDescription, { color: colors.textSecondary }]} numberOfLines={1}>
+                        {item.description}
+                    </Text>
+                </View>
+                <View style={styles.transactionRight}>
+                    <Text
+                        style={[
+                            styles.transactionAmount,
+                            { color: item.type === 'expense' ? colors.expense : item.type === 'income' ? colors.income : colors.transfer },
+                        ]}
+                    >
+                        {item.type === 'expense' ? '-' : item.type === 'income' ? '+' : ''}{currencySymbol}{Math.abs(item.amount)}
+                    </Text>
+                    <Text style={[styles.transactionTime, { color: colors.textMuted }]}>{item.time}</Text>
+                </View>
+            </ScalePressable>
+        </FadeInView>
     );
 
     const renderSectionHeader = ({ section: { title } }) => (
-        <Text style={[styles.sectionHeader, { color: colors.textPrimary, backgroundColor: colors.background }]}>{title}</Text>
+        <Text style={[styles.sectionHeader, { color: colors.textSecondary, backgroundColor: colors.background }]}>{title}</Text>
     );
 
     const renderMonthItem = ({ item }) => (
@@ -395,7 +404,7 @@ export default function TransactionScreen() {
         <View style={[styles.container, { backgroundColor: colors.background }]}>
             {/* Header */}
             <View style={[styles.headerContainer, { backgroundColor: colors.background }]}>
-                <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Transaction</Text>
+                <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>Transactions</Text>
 
                 {/* Month Filter and Filter Button */}
                 <View style={styles.headerControls}>
@@ -408,18 +417,22 @@ export default function TransactionScreen() {
                     </TouchableOpacity>
 
                     <TouchableOpacity
-                        style={[styles.filterButton, { backgroundColor: colors.cardBackground }]}
+                        style={[styles.filterButton, { backgroundColor: colors.cardBackground, borderColor: colors.border }]}
                         onPress={() => setShowFilterModal(true)}
                     >
-                        <FontAwesome name="sliders" size={20} color={colors.textPrimary} />
+                        <FontAwesome name="sliders" size={20} color={(filterBy || sortBy || selectedCategories.length) ? colors.primary : colors.textPrimary} />
+                        {(filterBy || sortBy || selectedCategories.length > 0) && <View style={[styles.filterBadge, { backgroundColor: colors.primary }]} />}
                     </TouchableOpacity>
                 </View>
 
                 {/* Financial Report Banner */}
-                <TouchableOpacity style={[styles.reportBanner, { backgroundColor: colors.primaryLight }]} onPress={() => router.push('/(tab)/ExportScreen')}>
+                <ScalePressable style={[styles.reportBanner, { backgroundColor: colors.primaryLight }]} onPress={() => router.push('/(tab)/ExportScreen')}>
+                    <View style={[styles.reportIcon, { backgroundColor: colors.primary }]}>
+                        <FontAwesome name="bar-chart" size={14} color={colors.onPrimary} />
+                    </View>
                     <Text style={[styles.reportText, { color: colors.primary }]}>See your financial report</Text>
-                    <FontAwesome name="chevron-right" size={18} color={colors.primary} />
-                </TouchableOpacity>
+                    <FontAwesome name="chevron-right" size={16} color={colors.primary} />
+                </ScalePressable>
             </View>
 
             {/* Transaction List */}
@@ -433,26 +446,20 @@ export default function TransactionScreen() {
                 refreshing={loading}
                 onRefresh={fetchTransactions}
                 ListEmptyComponent={() => (
-                    <View style={styles.emptyContainer}>
-                        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>Please add transaction</Text>
-                    </View>
+                    loading ? null : (
+                        <View style={styles.emptyContainer}>
+                            <View style={[styles.emptyIcon, { backgroundColor: colors.primaryLight }]}>
+                                <FontAwesome name="inbox" size={24} color={colors.primary} />
+                            </View>
+                            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>No transactions for this filter</Text>
+                        </View>
+                    )
                 )}
             />
 
             {/* Month Selection Modal */}
-            <Modal
-                visible={showMonthModal}
-                transparent={true}
-                animationType="slide"
-                onRequestClose={() => setShowMonthModal(false)}
-            >
-                <View style={styles.modalContainer}>
-                    <TouchableOpacity
-                        style={styles.overlay}
-                        onPress={() => setShowMonthModal(false)}
-                    />
-
-                    <View style={[styles.modalContent, { backgroundColor: colors.cardBackground }]}>
+            <BottomSheet visible={showMonthModal} onClose={() => setShowMonthModal(false)}>
+                    <View style={[[styles.modalContent, { backgroundColor: colors.cardBackground }], styles.sheetReset]}>
                         <View style={styles.modalHeader}>
                             <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Select Month</Text>
                             <TouchableOpacity onPress={() => setShowMonthModal(false)}>
@@ -469,25 +476,11 @@ export default function TransactionScreen() {
                             contentContainerStyle={styles.monthGridContent}
                         />
                     </View>
-                </View>
-            </Modal>
+            </BottomSheet>
 
             {/* Filter Modal */}
-            <Modal
-                visible={showFilterModal}
-                transparent={true}
-                animationType="slide"
-                onRequestClose={() => setShowFilterModal(false)}
-            >
-                <View style={styles.modalContainer}>
-                    <TouchableOpacity
-                        style={styles.overlay}
-                        onPress={() => setShowFilterModal(false)}
-                    />
-
-                    <View style={[styles.filterModalContent, { backgroundColor: colors.cardBackground }]}>
-                        {/* Handle Bar */}
-                        <View style={[styles.handleBar, { backgroundColor: colors.border }]} />
+            <BottomSheet visible={showFilterModal} onClose={() => setShowFilterModal(false)}>
+                    <View style={[[styles.filterModalContent, { backgroundColor: colors.cardBackground }], styles.sheetReset]}>
 
                         {/* Filter Header */}
                         <View style={styles.filterHeader}>
@@ -589,34 +582,46 @@ export default function TransactionScreen() {
                             </TouchableOpacity>
                         </View>
                     </View>
-                </View>
-            </Modal>
+            </BottomSheet>
 
             <TransactionActionModal
                 visible={modalVisible}
                 onClose={() => setModalVisible(false)}
                 onEdit={handleEdit}
                 onDelete={handleDelete}
+                transaction={selectedTransaction}
             />
         </View>
     );
 }
 
-const styles = StyleSheet.create({
+const SCREEN_H = Dimensions.get('window').height;
+
+const makeStyles = (c) => StyleSheet.create({
+    // Content inside BottomSheet: the sheet already provides background, corners and padding
+    sheetReset: {
+        backgroundColor: 'transparent',
+        borderTopLeftRadius: 0,
+        borderTopRightRadius: 0,
+        marginHorizontal: -20,
+        paddingTop: 0,
+        marginTop: -6,
+    },
     container: {
         flex: 1,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: c.background,
 
     },
     headerContainer: {
+        ...contentContainer,
         paddingHorizontal: 20,
-        paddingTop: 60,
+        paddingTop: headerTop(16),
         paddingBottom: 20,
     },
     headerTitle: {
-        fontSize: 28,
+        fontSize: ms(26),
         fontWeight: 'bold',
-        color: '#000000',
+        color: c.textPrimary,
         marginBottom: 20,
     },
     headerControls: {
@@ -633,24 +638,24 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingHorizontal: 16,
         paddingVertical: 12,
-        backgroundColor: '#F9F9F9',
+        backgroundColor: c.inputBackground,
         borderRadius: 12,
         borderWidth: 1,
-        borderColor: '#E5E5E5',
+        borderColor: c.border,
         gap: 8,
     },
     monthButtonText: {
         fontSize: 14,
         fontWeight: '600',
-        color: '#7C3FED',
+        color: c.primary,
     },
     filterButton: {
         width: 48,
         height: 48,
-        borderRadius: 12,
-        backgroundColor: '#F9F9F9',
+        borderRadius: 14,
+        backgroundColor: c.inputBackground,
         borderWidth: 1,
-        borderColor: '#E5E5E5',
+        borderColor: c.border,
         justifyContent: 'center',
         alignItems: 'center',
     },
@@ -660,34 +665,67 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingHorizontal: 16,
         paddingVertical: 16,
-        backgroundColor: '#E6D9FF',
-        borderRadius: 12,
+        backgroundColor: c.primaryLight,
+        borderRadius: 16,
     },
     reportText: {
-        fontSize: 16,
+        flex: 1,
+        fontSize: 15,
         fontWeight: '600',
-        color: '#7C3FED',
+        color: c.primary,
     },
     listContent: {
+        ...contentContainer,
         paddingHorizontal: 20,
     },
     sectionHeader: {
-        fontSize: 18,
-        fontWeight: 'bold',
-        color: '#000000',
-        marginTop: 20,
-        marginBottom: 12,
+        fontSize: 13,
+        fontWeight: '700',
+        letterSpacing: 0.6,
+        textTransform: 'uppercase',
+        color: c.textSecondary,
+        paddingTop: 16,
+        paddingBottom: 10,
     },
     transactionItem: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingVertical: 12,
-        borderBottomWidth: 1,
-        borderBottomColor: '#F5F5F5',
+        padding: 14,
+        borderRadius: 20,
+        marginBottom: 10,
+        shadowColor: c.shadow,
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.05,
+        shadowRadius: 10,
+        elevation: 1,
+    },
+    filterBadge: {
+        position: 'absolute',
+        top: 10,
+        right: 10,
+        width: 8,
+        height: 8,
+        borderRadius: 4,
+    },
+    reportIcon: {
+        width: 30,
+        height: 30,
+        borderRadius: 10,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 12,
+    },
+    emptyIcon: {
+        width: 52,
+        height: 52,
+        borderRadius: 18,
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 10,
     },
     transactionIcon: {
-        width: 60,
-        height: 60,
+        width: 48,
+        height: 48,
         borderRadius: 16,
         justifyContent: 'center',
         alignItems: 'center',
@@ -699,12 +737,12 @@ const styles = StyleSheet.create({
     transactionTitle: {
         fontSize: 16,
         fontWeight: '600',
-        color: '#000000',
+        color: c.textPrimary,
         marginBottom: 4,
     },
     transactionDescription: {
         fontSize: 13,
-        color: '#999999',
+        color: c.textSecondary,
     },
     transactionRight: {
         alignItems: 'flex-end',
@@ -716,22 +754,22 @@ const styles = StyleSheet.create({
     },
     transactionTime: {
         fontSize: 13,
-        color: '#999999',
+        color: c.textSecondary,
     },
     modalContainer: {
         flex: 1,
         justifyContent: 'flex-end',
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        backgroundColor: c.overlay,
     },
     overlay: {
         flex: 1,
     },
     modalContent: {
-        backgroundColor: '#FFFFFF',
+        backgroundColor: c.cardBackground,
         borderTopLeftRadius: 20,
         borderTopRightRadius: 20,
         paddingBottom: 30,
-        maxHeight: '70%',
+        maxHeight: SCREEN_H * 0.7,
     },
     modalHeader: {
         flexDirection: 'row',
@@ -740,12 +778,12 @@ const styles = StyleSheet.create({
         paddingHorizontal: 20,
         paddingVertical: 20,
         borderBottomWidth: 1,
-        borderBottomColor: '#F0F0F0',
+        borderBottomColor: c.border,
     },
     modalTitle: {
         fontSize: 20,
         fontWeight: '600',
-        color: '#000000',
+        color: c.textPrimary,
     },
     monthGridContent: {
         paddingHorizontal: 20,
@@ -759,35 +797,35 @@ const styles = StyleSheet.create({
         marginHorizontal: 4,
         marginBottom: 8,
         borderRadius: 12,
-        backgroundColor: '#F9F9F9',
+        backgroundColor: c.inputBackground,
         borderWidth: 1,
-        borderColor: '#E5E5E5',
+        borderColor: c.border,
         alignItems: 'center',
         justifyContent: 'center',
     },
     monthItemSelected: {
-        backgroundColor: '#7C3FED',
-        borderColor: '#7C3FED',
+        backgroundColor: c.primary,
+        borderColor: c.primary,
     },
     monthItemText: {
         fontSize: 13,
         fontWeight: '600',
-        color: '#000000',
+        color: c.textPrimary,
     },
     monthItemTextSelected: {
-        color: '#FFFFFF',
+        color: c.onPrimary,
     },
     filterModalContent: {
-        backgroundColor: '#FFFFFF',
+        backgroundColor: c.cardBackground,
         borderTopLeftRadius: 24,
         borderTopRightRadius: 24,
         paddingBottom: 30,
-        maxHeight: '85%',
+        maxHeight: SCREEN_H * 0.82,
     },
     handleBar: {
         width: 48,
         height: 4,
-        backgroundColor: '#E5E5E5',
+        backgroundColor: c.border,
         borderRadius: 2,
         alignSelf: 'center',
         marginTop: 12,
@@ -800,18 +838,18 @@ const styles = StyleSheet.create({
         paddingHorizontal: 20,
         paddingVertical: 16,
         borderBottomWidth: 1,
-        borderBottomColor: '#F0F0F0',
+        borderBottomColor: c.border,
     },
     filterTitle: {
         fontSize: 20,
         fontWeight: 'bold',
-        color: '#000000',
+        color: c.textPrimary,
     },
     resetButton: {
         fontSize: 14,
         fontWeight: '600',
-        color: '#7C3FED',
-        backgroundColor: '#F0E6FF',
+        color: c.primary,
+        backgroundColor: c.primaryLight,
         paddingHorizontal: 12,
         paddingVertical: 6,
         borderRadius: 8,
@@ -826,7 +864,7 @@ const styles = StyleSheet.create({
     filterSectionTitle: {
         fontSize: 16,
         fontWeight: 'bold',
-        color: '#000000',
+        color: c.textPrimary,
         marginBottom: 12,
     },
     filterButtonsContainer: {
@@ -839,21 +877,21 @@ const styles = StyleSheet.create({
         paddingHorizontal: 12,
         borderRadius: 12,
         borderWidth: 1,
-        borderColor: '#E5E5E5',
-        backgroundColor: '#F9F9F9',
+        borderColor: c.border,
+        backgroundColor: c.inputBackground,
         alignItems: 'center',
     },
     filterOptionButtonActive: {
-        backgroundColor: '#7C3FED',
-        borderColor: '#7C3FED',
+        backgroundColor: c.primary,
+        borderColor: c.primary,
     },
     filterOptionText: {
         fontSize: 14,
         fontWeight: '600',
-        color: '#000000',
+        color: c.textPrimary,
     },
     filterOptionTextActive: {
-        color: '#FFFFFF',
+        color: c.onPrimary,
     },
     sortButtonsContainer: {
         flexDirection: 'row',
@@ -865,20 +903,20 @@ const styles = StyleSheet.create({
         paddingHorizontal: 16,
         borderRadius: 12,
         borderWidth: 1,
-        borderColor: '#E5E5E5',
-        backgroundColor: '#F9F9F9',
+        borderColor: c.border,
+        backgroundColor: c.inputBackground,
     },
     sortOptionButtonActive: {
-        backgroundColor: '#7C3FED',
-        borderColor: '#7C3FED',
+        backgroundColor: c.primary,
+        borderColor: c.primary,
     },
     sortOptionText: {
         fontSize: 14,
         fontWeight: '600',
-        color: '#000000',
+        color: c.textPrimary,
     },
     sortOptionTextActive: {
-        color: '#FFFFFF',
+        color: c.onPrimary,
     },
     categorySelector: {
         flexDirection: 'row',
@@ -888,19 +926,19 @@ const styles = StyleSheet.create({
         paddingVertical: 16,
         borderRadius: 12,
         borderWidth: 1,
-        borderColor: '#E5E5E5',
-        backgroundColor: '#F9F9F9',
+        borderColor: c.border,
+        backgroundColor: c.inputBackground,
     },
     categorySelectorText: {
         fontSize: 14,
         fontWeight: '600',
-        color: '#000000',
+        color: c.textPrimary,
         flex: 1,
     },
     selectedCountText: {
         fontSize: 14,
         fontWeight: '600',
-        color: '#7C3FED',
+        color: c.primary,
         marginRight: 12,
     },
     filterButtonContainer: {
@@ -908,7 +946,7 @@ const styles = StyleSheet.create({
         paddingTop: 20,
     },
     applyButton: {
-        backgroundColor: '#7C3FED',
+        backgroundColor: c.primary,
         paddingVertical: 16,
         borderRadius: 12,
         justifyContent: 'center',
@@ -917,7 +955,7 @@ const styles = StyleSheet.create({
     applyButtonText: {
         fontSize: 18,
         fontWeight: '600',
-        color: '#FFFFFF',
+        color: c.onPrimary,
     },
     emptyContainer: {
         flex: 1,

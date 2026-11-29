@@ -6,7 +6,10 @@ import FontAwesome from '@expo/vector-icons/FontAwesome';
 import Colors from '../../constant/Colors';
 import { supabase } from '../../lib/supabase';
 import { useSelector } from 'react-redux';
-import { getColors } from '../../utils/themeSlice';
+import useAppTheme from '../../utils/useAppTheme';
+import BottomSheet from '../../components/BottomSheet';
+import { headerTop, ms, contentContainer } from '../../utils/responsive';
+import { withAlpha } from '../../constant/Palettes';
 
 export default function AccountDetails() {
     const router = useRouter();
@@ -15,8 +18,8 @@ export default function AccountDetails() {
 
     // Global Currency
     const currencySymbol = useSelector((state) => state.currency.symbol);
-    const themeMode = useSelector((state) => state.theme.mode);
-    const colors = getColors(themeMode);
+    const { colors: colors, mode: themeMode } = useAppTheme();
+    const styles = React.useMemo(() => makeStyles(colors), [colors]);
     const [categoryMap, setCategoryMap] = useState({});
 
     // Local state for wallet display (so we can update it immediately)
@@ -209,8 +212,8 @@ export default function AccountDetails() {
                     styles.transactionIconContainer,
                     {
                         backgroundColor: item.type === 'Transfer'
-                            ? '#E0F2FE'
-                            : (categoryMap[item.category]?.color ? categoryMap[item.category].color + '20' : (item.isExpense ? '#FFE6E6' : '#E6F9F5'))
+                            ? colors.transferLight
+                            : (categoryMap[item.category]?.color ? withAlpha(categoryMap[item.category].color, 0.14) : (item.isExpense ? colors.expenseLight : colors.incomeLight))
                     }
                 ]}>
                     <FontAwesome
@@ -222,8 +225,8 @@ export default function AccountDetails() {
                         size={24}
                         color={
                             item.type === 'Transfer'
-                                ? '#0077FF'
-                                : (categoryMap[item.category]?.color || (item.isExpense ? '#FF5555' : '#00A86B'))
+                                ? colors.transfer
+                                : (categoryMap[item.category]?.color || (item.isExpense ? colors.expense : colors.income))
                         }
                     />
                 </View>
@@ -236,7 +239,7 @@ export default function AccountDetails() {
                 <Text style={[
                     styles.transactionAmount,
                     {
-                        color: item.type === 'Transfer' ? '#0077FF' : (item.isExpense ? '#FD3C4A' : '#00A86B')
+                        color: item.type === 'Transfer' ? colors.transfer : (item.isExpense ? colors.expense : colors.income)
                     }
                 ]}>
                     {item.isExpense ? `- ${currencySymbol}${item.amount}` : `+ ${currencySymbol}${item.amount}`}
@@ -273,8 +276,8 @@ export default function AccountDetails() {
 
             {/* Account Hero */}
             <View style={styles.heroContainer}>
-                <View style={[styles.accountIconContainer, { backgroundColor: (color || '#7F3DFF') + '1A' }]}>
-                    <FontAwesome name={icon || 'bank'} size={32} color={color || '#7F3DFF'} />
+                <View style={[styles.accountIconContainer, { backgroundColor: withAlpha(color || colors.primary, 0.12) }]}>
+                    <FontAwesome name={icon || 'bank'} size={32} color={color || colors.primary} />
                 </View>
                 <Text style={[styles.accountName, { color: colors.textPrimary }]}>{walletName || 'Account Name'}</Text>
                 <Text style={[styles.balanceAmount, { color: colors.textPrimary }]}>{currencySymbol}{parseFloat(walletAmount || '0').toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</Text>
@@ -293,19 +296,8 @@ export default function AccountDetails() {
             </ScrollView>
 
             {/* Edit Modal */}
-            <Modal
-                visible={showEditModal}
-                transparent={true}
-                animationType="slide"
-                onRequestClose={() => setShowEditModal(false)}
-            >
-                <View style={styles.modalContainer}>
-                    <TouchableOpacity
-                        style={styles.overlay}
-                        onPress={() => setShowEditModal(false)}
-                    />
-                    <View style={[styles.editModalContent, { backgroundColor: colors.cardBackground }]}>
-                        <View style={[styles.handleBar, { backgroundColor: colors.border }]} />
+            <BottomSheet visible={showEditModal} onClose={() => setShowEditModal(false)}>
+                    <View style={[[styles.editModalContent, { backgroundColor: colors.cardBackground }], styles.sheetReset]}>
                         <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Edit Wallet</Text>
 
                         <View style={styles.inputContainer}>
@@ -325,29 +317,37 @@ export default function AccountDetails() {
                             <Text style={styles.updateButtonText}>Update Wallet</Text>
                         </TouchableOpacity>
                     </View>
-                </View>
-            </Modal>
+            </BottomSheet>
         </View>
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (c) => StyleSheet.create({
+    // Content inside BottomSheet: the sheet already provides background, corners and padding
+    sheetReset: {
+        backgroundColor: 'transparent',
+        borderTopLeftRadius: 0,
+        borderTopRightRadius: 0,
+        marginHorizontal: -20,
+        paddingTop: 0,
+        marginTop: -6,
+    },
     container: {
         flex: 1,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: c.background,
     },
     topBar: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
         paddingHorizontal: 20,
-        paddingTop: 60,
+        paddingTop: headerTop(16),
         paddingBottom: 20,
     },
     headerTitle: {
         fontSize: 18,
         fontWeight: '600',
-        color: '#000',
+        color: c.textPrimary,
     },
     heroContainer: {
         alignItems: 'center',
@@ -363,14 +363,14 @@ const styles = StyleSheet.create({
     },
     accountName: {
         fontSize: 16,
-        color: '#000',
+        color: c.textPrimary,
         fontWeight: '500',
         marginBottom: 8,
     },
     balanceAmount: {
-        fontSize: 32,
+        fontSize: ms(30),
         fontWeight: 'bold',
-        color: '#000',
+        color: c.textPrimary,
     },
     listContainer: {
         flex: 1,
@@ -382,7 +382,7 @@ const styles = StyleSheet.create({
     sectionTitle: {
         fontSize: 18,
         fontWeight: '600',
-        color: '#000',
+        color: c.textPrimary,
         marginBottom: 15,
     },
     transactionItem: {
@@ -390,7 +390,7 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         alignItems: 'center',
         marginBottom: 16,
-        backgroundColor: '#fff',
+        backgroundColor: c.cardBackground,
         padding: 10,
         borderRadius: 10,
     },
@@ -412,12 +412,12 @@ const styles = StyleSheet.create({
     transactionCategory: {
         fontSize: 16,
         fontWeight: '600',
-        color: '#000',
+        color: c.textPrimary,
         marginBottom: 4,
     },
     transactionDescription: {
         fontSize: 13,
-        color: '#91919F',
+        color: c.textSecondary,
         maxWidth: 150,
     },
     transactionRight: {
@@ -430,18 +430,18 @@ const styles = StyleSheet.create({
     },
     transactionTime: {
         fontSize: 13,
-        color: '#91919F',
+        color: c.textSecondary,
     },
     modalContainer: {
         flex: 1,
         justifyContent: 'flex-end',
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
+        backgroundColor: c.overlay,
     },
     overlay: {
         flex: 1,
     },
     editModalContent: {
-        backgroundColor: '#FFFFFF',
+        backgroundColor: c.cardBackground,
         borderTopLeftRadius: 24,
         borderTopRightRadius: 24,
         padding: 20,
@@ -450,7 +450,7 @@ const styles = StyleSheet.create({
     handleBar: {
         width: 48,
         height: 4,
-        backgroundColor: '#E5E5E5',
+        backgroundColor: c.border,
         borderRadius: 2,
         alignSelf: 'center',
         marginBottom: 20,
@@ -458,7 +458,7 @@ const styles = StyleSheet.create({
     modalTitle: {
         fontSize: 18,
         fontWeight: '600',
-        color: '#000',
+        color: c.textPrimary,
         marginBottom: 20,
         textAlign: 'center',
     },
@@ -467,26 +467,26 @@ const styles = StyleSheet.create({
     },
     inputLabel: {
         fontSize: 14,
-        color: '#91919F',
+        color: c.textSecondary,
         marginBottom: 8,
     },
     textInput: {
         borderWidth: 1,
-        borderColor: '#E5E5E5',
+        borderColor: c.border,
         borderRadius: 12,
         padding: 16,
         fontSize: 16,
-        color: '#000',
+        color: c.textPrimary,
     },
     updateButton: {
-        backgroundColor: '#7F3DFF',
+        backgroundColor: c.primary,
         borderRadius: 16,
         paddingVertical: 16,
         alignItems: 'center',
         marginTop: 10,
     },
     updateButtonText: {
-        color: '#FFFFFF',
+        color: c.onPrimary,
         fontSize: 16,
         fontWeight: '600',
     },

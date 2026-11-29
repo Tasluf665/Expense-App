@@ -1,19 +1,43 @@
-import { View, TouchableOpacity, StyleSheet, Platform, Text } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, Platform, Text, Animated, Easing, Pressable } from 'react-native';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { Tabs, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Colors from "../../constant/Colors";
-import { useSelector } from 'react-redux';
-import { getColors } from '../../utils/themeSlice';
+import { LinearGradient } from 'expo-linear-gradient';
+import useAppTheme from '../../utils/useAppTheme';
+import { USE_NATIVE_DRIVER } from '../../components/Motion';
 
 export default () => {
     const [isExpanded, setIsExpanded] = useState(false);
     const router = useRouter();
     const insets = useSafeAreaInsets();
 
-    const themeMode = useSelector((state) => state.theme.mode);
-    const colors = getColors(themeMode);
+    const { colors } = useAppTheme();
+    const anim = useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+        Animated.spring(anim, {
+            toValue: isExpanded ? 1 : 0,
+            friction: 7,
+            tension: 70,
+            useNativeDriver: USE_NATIVE_DRIVER,
+        }).start();
+    }, [isExpanded]);
+
+    const rotate = anim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '135deg'] });
+
+    // Each action button flies up from the FAB with a small stagger
+    const actionStyle = (index) => {
+        const start = index * 0.12;
+        const p = anim.interpolate({ inputRange: [0, start, 1], outputRange: [0, 0, 1], extrapolate: 'clamp' });
+        return {
+            opacity: p,
+            transform: [
+                { translateY: p.interpolate({ inputRange: [0, 1], outputRange: [40 + index * 20, 0] }) },
+                { scale: p.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) },
+            ],
+        };
+    };
 
     const handleAddPress = () => {
         setIsExpanded(!isExpanded);
@@ -43,10 +67,10 @@ export default () => {
                     tabBarShowLabel: true,
                     tabBarStyle: {
                         ...styles.tabBar,
-                        height: 70 + insets.bottom,
-                        paddingBottom: insets.bottom + 10,
-                        backgroundColor: colors.background,
-                        borderTopColor: colors.border,
+                        height: 72 + insets.bottom,
+                        paddingBottom: insets.bottom + 8,
+                        backgroundColor: colors.cardBackground,
+                        shadowColor: colors.shadow,
                     },
                     tabBarLabelStyle: styles.tabLabel,
                 }}
@@ -64,7 +88,7 @@ export default () => {
                 <Tabs.Screen
                     name="TransactionScreen"
                     options={{
-                        title: "Transaction",
+                        title: "Activity",
                         headerShown: false,
                         tabBarIcon: ({ color }) => (
                             <FontAwesome size={24} name="exchange" color={color} />
@@ -78,19 +102,28 @@ export default () => {
                         title: "",
                         headerShown: false,
                         tabBarLabel: () => null,
-                        tabBarIcon: ({ focused }) => (
-                            <View style={styles.floatingButtonContainer}>
-                                <TouchableOpacity
-                                    style={[styles.floatingButton, { borderColor: colors.background, backgroundColor: colors.primary }]}
-                                    activeOpacity={0.8}
-                                    onPress={handleAddPress}
-                                >
-                                    <FontAwesome
-                                        name={isExpanded ? "times" : "plus"}
-                                        size={28}
-                                        color="#FFFFFF"
-                                    />
-                                </TouchableOpacity>
+                        // Custom button: opens the quick-add menu and never navigates
+                        tabBarButton: () => (
+                            <View style={styles.fabSlot} pointerEvents="box-none">
+                                <View style={styles.floatingButtonContainer}>
+                                    <Pressable
+                                        style={[styles.floatingButton, { borderColor: colors.background, shadowColor: colors.primary }]}
+                                        onPress={handleAddPress}
+                                        accessibilityRole="button"
+                                        accessibilityLabel="Add transaction"
+                                    >
+                                        <LinearGradient
+                                            colors={[colors.primaryDark, colors.primary]}
+                                            start={{ x: 0, y: 0 }}
+                                            end={{ x: 1, y: 1 }}
+                                            style={styles.fabGradient}
+                                        >
+                                            <Animated.View style={{ transform: [{ rotate }] }}>
+                                                <FontAwesome name="plus" size={26} color={colors.onPrimary} />
+                                            </Animated.View>
+                                        </LinearGradient>
+                                    </Pressable>
+                                </View>
                             </View>
                         ),
                     }}
@@ -103,7 +136,7 @@ export default () => {
                 <Tabs.Screen
                     name="ExportScreen"
                     options={{
-                        title: "Export",
+                        title: "Reports",
                         headerShown: false,
                         tabBarIcon: ({ color }) => (
                             <FontAwesome size={24} name="pie-chart" color={color} />
@@ -122,49 +155,35 @@ export default () => {
                 />
             </Tabs>
 
-            {/* Floating Action Buttons - Expense, Income, Transfer */}
-            {isExpanded && (
-                <View style={styles.expandedButtonsContainer}>
-                    {/* Transfer Button - Top */}
-                    <TouchableOpacity
-                        style={[styles.expandedButton, styles.transferButton]}
-                        onPress={handleTransferPress}
-                        activeOpacity={0.8}
-                    >
-                        <FontAwesome name="exchange" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
-                        <Text style={styles.expandedButtonLabel}>Transfer</Text>
-                    </TouchableOpacity>
-
-                    {/* Income Button - Middle */}
-                    <TouchableOpacity
-                        style={[styles.expandedButton, styles.incomeButton]}
-                        onPress={handleIncomePress}
-                        activeOpacity={0.8}
-                    >
-                        <FontAwesome name="arrow-down" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
-                        <Text style={styles.expandedButtonLabel}>Income</Text>
-                    </TouchableOpacity>
-
-                    {/* Expense Button - Bottom */}
-                    <TouchableOpacity
-                        style={[styles.expandedButton, styles.expenseButton]}
-                        onPress={handleExpensePress}
-                        activeOpacity={0.8}
-                    >
-                        <FontAwesome name="arrow-up" size={20} color="#FFFFFF" style={{ marginRight: 8 }} />
-                        <Text style={styles.expandedButtonLabel}>Expense</Text>
-                    </TouchableOpacity>
-                </View>
-            )}
-
             {/* Overlay when expanded */}
-            {isExpanded && (
-                <TouchableOpacity
-                    style={styles.overlay}
-                    onPress={() => setIsExpanded(false)}
-                    activeOpacity={0.5}
-                />
-            )}
+            <Animated.View
+                pointerEvents={isExpanded ? 'auto' : 'none'}
+                style={[styles.overlay, { backgroundColor: colors.overlay, opacity: anim.interpolate({ inputRange: [0, 1], outputRange: [0, 1], extrapolate: 'clamp' }) }]}
+            >
+                <TouchableOpacity style={StyleSheet.absoluteFill} onPress={() => setIsExpanded(false)} activeOpacity={1} />
+            </Animated.View>
+
+            {/* Floating Action Buttons - Transfer, Income, Expense */}
+            <View pointerEvents={isExpanded ? 'box-none' : 'none'} style={[styles.expandedButtonsContainer, { bottom: 100 + insets.bottom }]}>
+                {[
+                    { label: 'Transfer', icon: 'exchange', color: colors.transfer, onPress: handleTransferPress },
+                    { label: 'Income', icon: 'arrow-down', color: colors.income, onPress: handleIncomePress },
+                    { label: 'Expense', icon: 'arrow-up', color: colors.expense, onPress: handleExpensePress },
+                ].map((item, i, arr) => (
+                    <Animated.View key={item.label} style={actionStyle(arr.length - 1 - i)}>
+                        <TouchableOpacity
+                            style={[styles.expandedButton, { backgroundColor: item.color, shadowColor: item.color }]}
+                            onPress={item.onPress}
+                            activeOpacity={0.85}
+                        >
+                            <View style={styles.expandedIcon}>
+                                <FontAwesome name={item.icon} size={16} color="#FFFFFF" />
+                            </View>
+                            <Text style={styles.expandedButtonLabel}>{item.label}</Text>
+                        </TouchableOpacity>
+                    </Animated.View>
+                ))}
+            </View>
         </>
     );
 };
@@ -175,28 +194,32 @@ const styles = StyleSheet.create({
         bottom: 0,
         left: 0,
         right: 0,
-        elevation: 0,
-        backgroundColor: '#FFFFFF',
+        elevation: 12,
         borderTopWidth: 0,
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
         height: 70,
-        paddingBottom: Platform.OS === 'ios' ? 20 : 10,
-        paddingTop: 10,
+        paddingTop: 8,
         shadowColor: '#000',
         shadowOffset: {
             width: 0,
             height: -2,
         },
-        shadowOpacity: 0.1,
-        shadowRadius: 8,
+        shadowOpacity: 0.08,
+        shadowRadius: 16,
     },
     tabLabel: {
-        fontSize: 12,
+        fontSize: 11,
         fontWeight: '600',
-        marginTop: 4,
+        marginTop: 2,
+    },
+    fabSlot: {
+        flex: 1,
+        alignItems: 'center',
     },
     floatingButtonContainer: {
         position: 'absolute',
-        top: -30,
+        top: -26,
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -204,19 +227,23 @@ const styles = StyleSheet.create({
         width: 64,
         height: 64,
         borderRadius: 32,
-        backgroundColor: '#7C3FED',
         justifyContent: 'center',
         alignItems: 'center',
-        shadowColor: '#7C3FED',
         shadowOffset: {
             width: 0,
-            height: 4,
+            height: 8,
         },
-        shadowOpacity: 0.3,
-        shadowRadius: 8,
-        elevation: 8,
-        borderWidth: 6,
-        borderColor: '#FFFFFF',
+        shadowOpacity: 0.35,
+        shadowRadius: 14,
+        elevation: 10,
+        borderWidth: 5,
+        overflow: 'hidden',
+    },
+    fabGradient: {
+        width: '100%',
+        height: '100%',
+        alignItems: 'center',
+        justifyContent: 'center',
     },
     expandedButtonsContainer: {
         position: 'absolute',
@@ -229,10 +256,11 @@ const styles = StyleSheet.create({
     },
     expandedButton: {
         flexDirection: 'row',
-        width: 140,
-        height: 50,
-        borderRadius: 25,
-        justifyContent: 'center',
+        width: 150,
+        height: 52,
+        borderRadius: 26,
+        paddingHorizontal: 8,
+        justifyContent: 'flex-start',
         alignItems: 'center',
         shadowColor: '#000',
         shadowOffset: {
@@ -243,14 +271,14 @@ const styles = StyleSheet.create({
         shadowRadius: 8,
         elevation: 8,
     },
-    transferButton: {
-        backgroundColor: '#0077FF',
-    },
-    expenseButton: {
-        backgroundColor: '#FF5555',
-    },
-    incomeButton: {
-        backgroundColor: '#00D09E',
+    expandedIcon: {
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        backgroundColor: 'rgba(255,255,255,0.22)',
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginRight: 10,
     },
     expandedButtonLabel: {
         color: '#FFFFFF',
@@ -264,7 +292,6 @@ const styles = StyleSheet.create({
         left: 0,
         right: 0,
         bottom: 0,
-        backgroundColor: 'rgba(0, 0, 0, 0.3)',
         zIndex: 999,
     },
 });

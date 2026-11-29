@@ -1,14 +1,16 @@
 import React from 'react';
 import { StyleSheet, Text, View, ScrollView, TouchableOpacity, Linking } from 'react-native';
 import { useRouter } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useSelector } from 'react-redux';
-import { getColors } from '../../utils/themeSlice';
+import useAppTheme from '../../utils/useAppTheme';
+import { headerTop, ms, contentContainer } from '../../utils/responsive';
 
 export default function HelpScreen() {
     const router = useRouter();
-    const themeMode = useSelector((state) => state.theme.mode);
-    const colors = getColors(themeMode);
+    const { colors: colors, mode: themeMode } = useAppTheme();
+    const styles = React.useMemo(() => makeStyles(colors), [colors]);
 
     const faqs = [
         {
@@ -32,8 +34,8 @@ export default function HelpScreen() {
             answer: 'Absolutely. We prioritize your privacy and all your financial data is stored securely. We do not share your data with third parties.'
         },
         {
-            question: 'How do I switch to Dark Mode?',
-            answer: 'Go to Profile -> Settings -> Theme and toggle the switch to Dark Mode.'
+            question: 'How do I change the look of the app?',
+            answer: 'Go to Profile -> Settings -> Appearance. Pick one of four colour themes (Ocean Teal, Emerald, Indigo, Sunset) and turn Dark mode on or off.'
         }
     ];
 
@@ -55,10 +57,10 @@ export default function HelpScreen() {
             <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
 
                 {/* Support Banner */}
-                <View style={[styles.banner, { backgroundColor: colors.primary }]}>
+                <LinearGradient colors={colors.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.banner}>
                     <Text style={styles.bannerTitle}>How can we help you?</Text>
                     <Text style={styles.bannerSubtitle}>Read our FAQ or contact support below.</Text>
-                </View>
+                </LinearGradient>
 
                 {/* FAQ Section */}
                 <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Frequently Asked Questions</Text>
@@ -90,7 +92,7 @@ export default function HelpScreen() {
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (c) => StyleSheet.create({
     container: {
         flex: 1,
     },
@@ -99,7 +101,7 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         alignItems: 'center',
         paddingHorizontal: 20,
-        paddingTop: 60,
+        paddingTop: headerTop(16),
         paddingBottom: 20,
         borderBottomWidth: 1,
     },
@@ -120,7 +122,7 @@ const styles = StyleSheet.create({
     bannerTitle: {
         fontSize: 22,
         fontWeight: 'bold',
-        color: '#FFFFFF',
+        color: c.onPrimary,
         marginBottom: 8,
     },
     bannerSubtitle: {

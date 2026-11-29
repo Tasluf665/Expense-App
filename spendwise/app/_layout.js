@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Stack } from 'expo-router';
+import { useFonts } from 'expo-font';
 import * as Linking from 'expo-linking';
 import { Provider, useDispatch, useSelector } from "react-redux";
 import { PersistGate } from "redux-persist/integration/react";
@@ -128,6 +129,19 @@ const subscribe = (listener) => {
 };
 
 export default function RootLayout() {
+  // Load fonts at the root so every screen (including deep links / web refreshes) has them
+  const [fontsLoaded] = useFonts({
+    FunnelDisplay_Bold: require("../assets/fonts/Funnel_Display/FunnelDisplay_Bold.ttf"),
+    FunnelDisplay_ExtraBold: require("../assets/fonts/Funnel_Display/FunnelDisplay_ExtraBold.ttf"),
+    FunnelDisplay_Light: require("../assets/fonts/Funnel_Display/FunnelDisplay_Light.ttf"),
+    FunnelDisplay_Medium: require("../assets/fonts/Funnel_Display/FunnelDisplay_Medium.ttf"),
+    FunnelDisplay_Regular: require("../assets/fonts/Funnel_Display/FunnelDisplay_Regular.ttf"),
+    FunnelDisplay_SemiBold: require("../assets/fonts/Funnel_Display/FunnelDisplay_SemiBold.ttf"),
+    FunnelDisplay_VariableFont_wght: require("../assets/fonts/Funnel_Display/FunnelDisplay_VariableFont_wght.ttf"),
+  });
+
+  if (!fontsLoaded) return null;
+
   return (
     <Provider store={store}>
       <PersistGate loading={null} persistor={persistor}>
@@ -141,7 +155,7 @@ export default function RootLayout() {
             }}
           >
             <Stack.Screen name="index" />
-            <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="(tab)" />
             <Stack.Screen name="(Authentication)" />
             <Stack.Screen name="(Common)" />
           </Stack>

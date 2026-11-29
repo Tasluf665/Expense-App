@@ -1,13 +1,14 @@
-import { StyleSheet, View, ActivityIndicator } from 'react-native'
-import React from 'react'
-import Colors from '../constant/Colors'
+import { StyleSheet, View, ActivityIndicator } from 'react-native';
+import React from 'react';
+import useAppTheme from '../utils/useAppTheme';
 
 export default function LoadingActivityIndicator() {
+    const { colors } = useAppTheme();
     return (
-        <View style={styles.loaderContainer}>
-            <ActivityIndicator size="large" color={Colors.Primary} />
+        <View style={[styles.loaderContainer, { backgroundColor: colors.background }]}>
+            <ActivityIndicator size="large" color={colors.primary} />
         </View>
-    )
+    );
 }
 
 const styles = StyleSheet.create({
@@ -16,4 +17,4 @@ const styles = StyleSheet.create({
         justifyContent: "center",
         alignItems: "center",
     },
-})
+});

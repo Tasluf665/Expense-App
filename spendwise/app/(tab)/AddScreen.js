@@ -1,22 +1,7 @@
-import { View, Text, StyleSheet } from 'react-native';
+import { Redirect } from 'expo-router';
 
+// Placeholder route for the centre "+" tab. The tab opens a quick-add menu instead of
+// navigating here; if someone lands on it anyway (e.g. a deep link), send them home.
 export default function AddScreen() {
-    return (
-        <View style={styles.container}>
-            <Text style={styles.text}>Add Transaction</Text>
-        </View>
-    );
+    return <Redirect href="/HomeScreen" />;
 }
-
-const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-        backgroundColor: '#FFFFFF',
-    },
-    text: {
-        fontSize: 20,
-        fontWeight: '600',
-    },
-});

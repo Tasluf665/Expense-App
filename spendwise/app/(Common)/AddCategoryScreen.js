@@ -3,8 +3,10 @@ import { StyleSheet, Text, View, TouchableOpacity, TextInput, ScrollView, Alert 
 import { useRouter } from 'expo-router';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useSelector } from 'react-redux';
-import { getColors } from '../../utils/themeSlice';
+import useAppTheme from '../../utils/useAppTheme';
+import { headerTop, ms, contentContainer } from '../../utils/responsive';
 import { supabase } from '../../lib/supabase';
+import { showMessage } from '../../utils/dialogs';
 
 export default function AddCategoryScreen() {
     const router = useRouter();
@@ -12,8 +14,8 @@ export default function AddCategoryScreen() {
     const [selectedIcon, setSelectedIcon] = useState('tag');
     const [selectedColor, setSelectedColor] = useState('#7F3DFF');
     const [isExpense, setIsExpense] = useState(true); // Default to expense type
-    const themeMode = useSelector((state) => state.theme.mode);
-    const colors = getColors(themeMode);
+    const { colors: colors, mode: themeMode } = useAppTheme();
+    const styles = React.useMemo(() => makeStyles(colors), [colors]);
 
     const icons = [
         'tag', 'shopping-bag', 'cutlery', 'car', 'film', 'file-text', 'ellipsis-h',
@@ -28,7 +30,7 @@ export default function AddCategoryScreen() {
 
     const handleSave = async () => {
         if (!name.trim()) {
-            Alert.alert("Required", "Please enter a category name");
+            showMessage("Required", "Please enter a category name");
             return;
         }
 
@@ -50,7 +52,7 @@ export default function AddCategoryScreen() {
             router.back();
         } catch (error) {
             console.error('Error adding category:', error);
-            Alert.alert("Error", "Failed to add category");
+            showMessage("Error", "Failed to add category");
         }
     };
 
@@ -115,7 +117,7 @@ export default function AddCategoryScreen() {
                                 <FontAwesome
                                     name={icon}
                                     size={20}
-                                    color={selectedIcon === icon ? '#FFFFFF' : colors.textPrimary}
+                                    color={selectedIcon === icon ? colors.onPrimary : colors.textPrimary}
                                 />
                             </TouchableOpacity>
                         ))}
@@ -153,23 +155,23 @@ export default function AddCategoryScreen() {
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (c) => StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: c.background,
     },
     header: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
         paddingHorizontal: 20,
-        paddingTop: 60,
+        paddingTop: headerTop(16),
         paddingBottom: 20,
     },
     headerTitle: {
         fontSize: 18,
         fontWeight: '600',
-        color: '#000',
+        color: c.textPrimary,
     },
     content: {
         paddingHorizontal: 20,
@@ -181,19 +183,19 @@ const styles = StyleSheet.create({
     label: {
         fontSize: 16,
         fontWeight: '600',
-        color: '#000',
+        color: c.textPrimary,
         marginBottom: 12,
     },
     input: {
         borderWidth: 1,
-        borderColor: '#E5E5E5',
+        borderColor: c.border,
         borderRadius: 16,
         padding: 16,
         fontSize: 16,
     },
     typeContainer: {
         flexDirection: 'row',
-        backgroundColor: '#F1F1F1',
+        backgroundColor: c.inputBackground,
         borderRadius: 12,
         padding: 4,
     },
@@ -204,8 +206,8 @@ const styles = StyleSheet.create({
         borderRadius: 8,
     },
     typeButtonSelected: {
-        backgroundColor: '#FFFFFF',
-        shadowColor: '#000',
+        backgroundColor: c.cardBackground,
+        shadowColor: c.shadow,
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.1,
         shadowRadius: 4,
@@ -214,10 +216,10 @@ const styles = StyleSheet.create({
     typeText: {
         fontSize: 14,
         fontWeight: '500',
-        color: '#91919F',
+        color: c.textSecondary,
     },
     typeTextSelected: {
-        color: '#000000',
+        color: c.textPrimary,
         fontWeight: '600',
     },
     grid: {
@@ -229,12 +231,12 @@ const styles = StyleSheet.create({
         width: 48,
         height: 48,
         borderRadius: 12,
-        backgroundColor: '#F1F1F1',
+        backgroundColor: c.inputBackground,
         justifyContent: 'center',
         alignItems: 'center',
     },
     gridItemSelected: {
-        backgroundColor: '#7F3DFF',
+        backgroundColor: c.primary,
     },
     colorItem: {
         width: 48,
@@ -245,17 +247,17 @@ const styles = StyleSheet.create({
     },
     colorItemSelected: {
         borderWidth: 3,
-        borderColor: '#E5E5E5',
+        borderColor: c.border,
     },
     saveButton: {
-        backgroundColor: '#7F3DFF',
+        backgroundColor: c.primary,
         paddingVertical: 16,
         borderRadius: 16,
         alignItems: 'center',
         marginTop: 20,
     },
     saveButtonText: {
-        color: '#FFFFFF',
+        color: c.onPrimary,
         fontSize: 16,
         fontWeight: '600',
     },

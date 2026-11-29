@@ -4,8 +4,13 @@ import { useSelector } from 'react-redux';
 import { useRouter } from 'expo-router';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
 import Colors from '../../constant/Colors';
-import { getColors } from '../../utils/themeSlice';
-import { supabase } from '../../lib/supabase'; // Assuming Supabase client is setup here
+import useAppTheme from '../../utils/useAppTheme';
+import { headerTop, ms, contentContainer } from '../../utils/responsive';
+import { supabase } from '../../lib/supabase';
+import { showMessage } from '../../utils/dialogs';
+import { withAlpha } from '../../constant/Palettes';
+import BottomSheet from '../../components/BottomSheet';
+import CommonButton from '../../components/CommonButton';
 
 export default function AddNewWallet() {
     const router = useRouter();
@@ -15,14 +20,14 @@ export default function AddNewWallet() {
     const [modalVisible, setModalVisible] = useState(false);
     const [loading, setLoading] = useState(false);
     const currencySymbol = useSelector((state) => state.currency.symbol);
-    const themeMode = useSelector((state) => state.theme.mode);
-    const colors = getColors(themeMode);
+    const { colors: colors, mode: themeMode } = useAppTheme();
+    const styles = React.useMemo(() => makeStyles(colors), [colors]);
 
     // Hardcoded for now, could be dynamic
     // Figma shows specific bank icons, we will use FontAwesome + Color as proxy or just generic icons for now
     // In a real app we might upload images or use a specific icon set
     const [selectedIcon, setSelectedIcon] = useState('bank');
-    const [selectedColor, setSelectedColor] = useState('#7F3DFF');
+    const [selectedColor, setSelectedColor] = useState(colors.primary);
 
     const accountTypes = ['Bank', 'Cash'];
 
@@ -38,7 +43,7 @@ export default function AddNewWallet() {
 
     const handleSave = async () => {
         if (!name) {
-            Alert.alert('Error', 'Please enter a wallet name');
+            showMessage('Error', 'Please enter a wallet name');
             return;
         }
 
@@ -64,7 +69,7 @@ export default function AddNewWallet() {
 
             router.back();
         } catch (error) {
-            Alert.alert('Error', error.message);
+            showMessage('Error', error.message);
         } finally {
             setLoading(false);
         }
@@ -100,6 +105,12 @@ export default function AddNewWallet() {
 
             {/* Bottom Form Sheet */}
             <View style={[styles.formContainer, { backgroundColor: colors.background }]}>
+                <ScrollView
+                    style={{ flex: 1 }}
+                    contentContainerStyle={styles.formScroll}
+                    showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
+                >
                 <TextInput
                     style={[styles.input, { backgroundColor: colors.cardBackground, color: colors.textPrimary, borderColor: colors.border }]}
                     placeholder="Name"
@@ -125,7 +136,7 @@ export default function AddNewWallet() {
                             style={[
                                 styles.providerItem,
                                 { backgroundColor: colors.cardBackground, borderColor: colors.border },
-                                (selectedColor === p.color && selectedIcon === p.icon) && { ...styles.selectedProvider, backgroundColor: p.color + '20', borderColor: p.color }
+                                (selectedColor === p.color && selectedIcon === p.icon) && { ...styles.selectedProvider, backgroundColor: withAlpha(p.color, 0.12), borderColor: p.color }
                             ]}
                             onPress={() => {
                                 setAccountType(p.name);
@@ -133,7 +144,7 @@ export default function AddNewWallet() {
                                 setSelectedColor(p.color);
                             }}
                         >
-                            <View style={[styles.providerIcon, { backgroundColor: p.color + '20' }]}>
+                            <View style={[styles.providerIcon, { backgroundColor: withAlpha(p.color, 0.12) }]}>
                                 <FontAwesome name={p.icon} size={20} color={p.color} />
                             </View>
                             <Text style={[styles.providerName, { color: colors.textPrimary }]}>{p.name}</Text>
@@ -143,56 +154,43 @@ export default function AddNewWallet() {
 
                 <View style={{ flex: 1 }} />
 
-                <TouchableOpacity style={styles.continueButton} onPress={handleSave} disabled={loading}>
-                    {loading ? (
-                        <ActivityIndicator color="#fff" />
-                    ) : (
-                        <Text style={styles.continueButtonText}>Continue</Text>
-                    )}
-                </TouchableOpacity>
+                <CommonButton title="Continue" onPress={handleSave} loading={loading} style={{ marginTop: 16 }} />
+                </ScrollView>
             </View>
 
-            {/* Account Type Modal */}
-            <Modal
-                animationType="slide"
-                transparent={true}
-                visible={modalVisible}
-                onRequestClose={() => setModalVisible(false)}
-            >
-                <View style={styles.modalView}>
-                    <View style={[styles.modalContent, { backgroundColor: colors.cardBackground }]}>
-                        <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Select Account Type</Text>
-                        {accountTypes.map((type, index) => (
-                            <TouchableOpacity
-                                key={index}
-                                style={[styles.modalItem, { borderBottomColor: colors.border }]}
-                                onPress={() => {
-                                    setAccountType(type);
-                                    setModalVisible(false);
-                                }}
-                            >
-                                <Text style={[styles.modalItemText, { color: colors.textPrimary }]}>{type}</Text>
-                            </TouchableOpacity>
-                        ))}
-                        <TouchableOpacity style={[styles.closeButton, { backgroundColor: colors.background }]} onPress={() => setModalVisible(false)}>
-                            <Text style={[styles.closeButtonText, { color: colors.textPrimary }]}>Close</Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
-            </Modal>
+            {/* Account Type Sheet */}
+            <BottomSheet visible={modalVisible} onClose={() => setModalVisible(false)}>
+                <Text style={[styles.modalTitle, { color: colors.textPrimary }]}>Select Account Type</Text>
+                {accountTypes.map((type, index) => (
+                    <TouchableOpacity
+                        key={index}
+                        style={[styles.modalItem, { borderBottomColor: colors.border }]}
+                        onPress={() => {
+                            setAccountType(type);
+                            setModalVisible(false);
+                        }}
+                    >
+                        <Text style={[styles.modalItemText, { color: accountType === type ? colors.primary : colors.textPrimary }]}>{type}</Text>
+                        {accountType === type && <FontAwesome name="check" size={16} color={colors.primary} />}
+                    </TouchableOpacity>
+                ))}
+                <TouchableOpacity style={[styles.closeButton, { backgroundColor: colors.inputBackground }]} onPress={() => setModalVisible(false)}>
+                    <Text style={[styles.closeButtonText, { color: colors.textPrimary }]}>Close</Text>
+                </TouchableOpacity>
+            </BottomSheet>
         </View>
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (c) => StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#7F3DFF', // Purple background for top half
+        backgroundColor: c.primary, // Brand colour behind the header
     },
     headerBackground: {
         height: '40%', // Take up top portion
         paddingHorizontal: 20,
-        paddingTop: 60,
+        paddingTop: headerTop(16),
     },
     headerTop: {
         flexDirection: 'row',
@@ -202,7 +200,7 @@ const styles = StyleSheet.create({
     headerTitle: {
         fontSize: 18,
         fontWeight: '600',
-        color: '#fff',
+        color: c.onPrimary,
     },
     balanceContainer: {
         marginTop: 40,
@@ -221,37 +219,44 @@ const styles = StyleSheet.create({
     currencySymbol: {
         fontSize: 64,
         fontWeight: 'bold',
-        color: '#fff',
+        color: c.onPrimary,
         marginRight: 10,
     },
     amountInput: {
         fontSize: 64,
         fontWeight: 'bold',
-        color: '#fff',
+        color: c.onPrimary,
         flex: 1,
     },
     formContainer: {
         flex: 1,
-        backgroundColor: '#fff',
+        backgroundColor: c.cardBackground,
         borderTopLeftRadius: 32,
         borderTopRightRadius: 32,
-        padding: 24,
+        paddingHorizontal: 24,
+        paddingTop: 24,
         marginTop: -30, // Overlap slightly
+        overflow: 'hidden',
+    },
+    formScroll: {
+        ...contentContainer,
+        flexGrow: 1,
+        paddingBottom: 32,
     },
     input: {
-        backgroundColor: '#fff',
+        backgroundColor: c.cardBackground,
         borderWidth: 1,
-        borderColor: '#F1F1FA',
+        borderColor: c.border,
         borderRadius: 16,
         padding: 16,
         fontSize: 16,
         marginBottom: 16,
-        color: '#000',
+        color: c.textPrimary,
     },
     inputSelector: {
-        backgroundColor: '#fff',
+        backgroundColor: c.cardBackground,
         borderWidth: 1,
-        borderColor: '#F1F1FA',
+        borderColor: c.border,
         borderRadius: 16,
         padding: 16,
         flexDirection: 'row',
@@ -261,12 +266,12 @@ const styles = StyleSheet.create({
     },
     inputText: {
         fontSize: 16,
-        color: '#000',
+        color: c.textPrimary,
     },
     sectionLabel: {
         fontSize: 16,
         fontWeight: '600',
-        color: '#000',
+        color: c.textPrimary,
         marginBottom: 12,
     },
     providerGrid: {
@@ -276,7 +281,7 @@ const styles = StyleSheet.create({
     },
     providerItem: {
         width: '30%',
-        backgroundColor: '#F7F9FA',
+        backgroundColor: c.inputBackground,
         borderRadius: 8,
         padding: 10,
         alignItems: 'center',
@@ -284,8 +289,8 @@ const styles = StyleSheet.create({
         borderColor: 'transparent',
     },
     selectedProvider: {
-        borderColor: '#7F3DFF',
-        backgroundColor: '#F3E8FF',
+        borderColor: c.primary,
+        backgroundColor: c.primaryLight,
     },
     providerIcon: {
         width: 30,
@@ -300,24 +305,24 @@ const styles = StyleSheet.create({
         fontWeight: '500',
     },
     continueButton: {
-        backgroundColor: '#7F3DFF',
+        backgroundColor: c.primary,
         padding: 16,
         borderRadius: 16,
         alignItems: 'center',
         marginBottom: 20,
     },
     continueButtonText: {
-        color: '#fff',
+        color: c.onPrimary,
         fontSize: 18,
         fontWeight: '600',
     },
     modalView: {
         flex: 1,
         justifyContent: 'flex-end',
-        backgroundColor: 'rgba(0,0,0,0.5)',
+        backgroundColor: c.overlay,
     },
     modalContent: {
-        backgroundColor: '#fff',
+        backgroundColor: c.cardBackground,
         borderTopLeftRadius: 20,
         borderTopRightRadius: 20,
         padding: 20,
@@ -329,18 +334,22 @@ const styles = StyleSheet.create({
         textAlign: 'center',
     },
     modalItem: {
-        paddingVertical: 15,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingVertical: 16,
+        paddingHorizontal: 4,
         borderBottomWidth: 1,
-        borderBottomColor: '#eee',
+        borderBottomColor: c.border,
     },
     modalItemText: {
-        fontSize: 18,
-        textAlign: 'center',
+        fontSize: 17,
+        fontWeight: '600',
     },
     closeButton: {
         marginTop: 20,
         padding: 15,
-        backgroundColor: '#eee',
+        backgroundColor: c.inputBackground,
         borderRadius: 10,
     },
     closeButtonText: {

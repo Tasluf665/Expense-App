@@ -15,7 +15,7 @@ export const updateUserProfile = async (name) => {
         const { error: dbError } = await supabase
             .from('users')
             .update({ username: name })
-            .eq('uid', user.id);
+            .eq('id', user.id);
 
         if (dbError) throw dbError;
     } catch (error) {

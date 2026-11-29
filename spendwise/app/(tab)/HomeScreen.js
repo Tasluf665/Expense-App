@@ -18,7 +18,11 @@ import { router, useFocusEffect } from 'expo-router';
 import { supabase } from '../../lib/supabase';
 import { useCallback } from 'react';
 import { useSelector } from 'react-redux';
-import { getColors } from '../../utils/themeSlice';
+import useAppTheme from '../../utils/useAppTheme';
+import { headerTop, ms, contentContainer, isSmallDevice } from '../../utils/responsive';
+import { withAlpha } from '../../constant/Palettes';
+import { FadeInView, ScalePressable, CountUpText, stagger } from '../../components/Motion';
+import { confirmAction, showMessage } from '../../utils/dialogs';
 import { format, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfYear, endOfYear, isWithinInterval } from 'date-fns';
 import TransactionActionModal from '../../components/TransactionActionModal';
 
@@ -31,10 +35,12 @@ export default function HomeScreen() {
     const [totalExpenses, setTotalExpenses] = useState(0);
     const [recentTransactions, setRecentTransactions] = useState([]);
     const [rawTransactions, setRawTransactions] = useState([]);
+    const [categories, setCategories] = useState([]);
     const currencySymbol = useSelector((state) => state.currency.symbol);
-    const themeMode = useSelector((state) => state.theme.mode);
-    const colors = getColors(themeMode);
+    const { colors } = useAppTheme();
+    const username = useSelector((state) => state.auth.user?.username);
     const [loading, setLoading] = useState(true);
+    const hasLoaded = React.useRef(false);
 
     // Modal State
     const [modalVisible, setModalVisible] = useState(false);
@@ -43,7 +49,7 @@ export default function HomeScreen() {
     // Fetch Data (Memoized)
     const fetchData = useCallback(async () => {
         try {
-            setLoading(true);
+            if (!hasLoaded.current) setLoading(true);
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) return;
 
@@ -97,6 +103,7 @@ export default function HomeScreen() {
         } catch (error) {
             console.error('Error in fetchData:', error);
         } finally {
+            hasLoaded.current = true;
             setLoading(false);
         }
     }, []);
@@ -111,7 +118,7 @@ export default function HomeScreen() {
     // Re-calculate financials when period or raw data changes
     useEffect(() => {
         calculateFinancials();
-    }, [selectedPeriod, rawTransactions, categories]);
+    }, [selectedPeriod, rawTransactions, categories, colors]);
 
     const getCategoryStyles = (categoryName, type) => {
         const foundCategory = categories.find(c => c.name === categoryName && (!type || c.type === type || !c.type));
@@ -120,20 +127,19 @@ export default function HomeScreen() {
             return {
                 icon: foundCategory.icon,
                 color: foundCategory.color,
-                bg: foundCategory.color + '20' // Add 20 for 12% opacity (hex transparency)
+                bg: withAlpha(foundCategory.color, 0.14)
             };
         }
 
         // Fallback for hardcoded defaults if DB is empty or miss
         const defaults = {
-            'Transfer': { icon: 'exchange', color: '#0077FF', bg: '#E0F2FE' },
-            'Food': { icon: 'cutlery', color: '#FF5555', bg: '#FFE6E6' },
-            'Shopping': { icon: 'shopping-bag', color: '#FFA500', bg: '#FFF4E6' },
+            'Transfer': { icon: 'exchange', color: colors.transfer, bg: colors.transferLight },
+            'Food': { icon: 'cutlery', color: colors.expense, bg: colors.expenseLight },
+            'Shopping': { icon: 'shopping-bag', color: '#F59E0B', bg: withAlpha('#F59E0B', 0.14) },
         };
-        return defaults[categoryName] || { icon: 'question', color: '#6B7280', bg: '#F3F4F6' };
+        return defaults[categoryName] || { icon: 'tag', color: colors.textSecondary, bg: colors.inputBackground };
     };
 
-    const [categories, setCategories] = useState([]);
 
 
 
@@ -192,8 +198,8 @@ export default function HomeScreen() {
                     displayAmount: curr.amount,
                     time: format(new Date(curr.created_at), 'dd MMM, hh:mm a'),
                     icon: 'exchange',
-                    backgroundColor: '#E0F2FE', // Light Blue
-                    iconColor: '#0077FF', // Blue
+                    backgroundColor: colors.transferLight,
+                    iconColor: colors.transfer,
                     type: 'transfer'
                 };
             }
@@ -259,77 +265,70 @@ export default function HomeScreen() {
     const handleDelete = () => {
         if (!selectedTransaction) return;
 
-        Alert.alert(
-            "Delete Transaction",
-            "Are you sure you want to delete this transaction?",
-            [
-                { text: "Cancel", style: "cancel" },
-                {
-                    text: "Delete",
-                    style: "destructive",
-                    onPress: async () => {
-                        try {
-                            const table = selectedTransaction.type === 'expense' ? 'expenses' : 'income';
-                            const { error } = await supabase
-                                .from(table)
-                                .delete()
-                                .eq('id', selectedTransaction.id);
+        confirmAction({
+            title: "Delete Transaction",
+            message: "Are you sure you want to delete this transaction?",
+            confirmText: "Delete",
+            destructive: true,
+            onConfirm: async () => {
+                try {
+                    const table = selectedTransaction.type === 'expense'
+                        ? 'expenses'
+                        : selectedTransaction.type === 'transfer' ? 'transfers' : 'income';
+                    const { error } = await supabase
+                        .from(table)
+                        .delete()
+                        .eq('id', selectedTransaction.id);
 
-                            if (error) throw error;
+                    if (error) throw error;
 
-                            setModalVisible(false);
-                            fetchData(); // Refresh data
-                            Alert.alert("Success", "Transaction deleted successfully");
-                        } catch (error) {
-                            console.error("Error deleting transaction:", error);
-                            Alert.alert("Error", "Failed to delete transaction");
-                        }
-                    }
+                    setModalVisible(false);
+                    fetchData(); // Refresh data
+                    showMessage("Deleted", "Transaction deleted successfully");
+                } catch (error) {
+                    console.error("Error deleting transaction:", error);
+                    showMessage("Error", "Failed to delete transaction");
                 }
-            ]
+            }
+        });
+    };
+
+    const renderTransactionItem = (transaction, index) => {
+        const amountColor = transaction.type === 'expense' ? colors.expense : transaction.type === 'income' ? colors.income : colors.transfer;
+        const sign = transaction.type === 'expense' ? '-' : transaction.type === 'income' ? '+' : '';
+        return (
+            <FadeInView key={transaction.id} delay={stagger(index)}>
+                <ScalePressable
+                    style={[styles.transactionItem, { backgroundColor: colors.cardBackground, shadowColor: colors.shadow }]}
+                    onPress={() => handleTransactionPress(transaction)}
+                    scaleTo={0.98}
+                >
+                    <View style={[styles.transactionIcon, { backgroundColor: transaction.backgroundColor }]}>
+                        <FontAwesome name={transaction.icon} size={20} color={transaction.iconColor} />
+                    </View>
+                    <View style={styles.transactionDetails}>
+                        <Text style={[styles.transactionTitle, { color: colors.textPrimary }]} numberOfLines={1}>{transaction.title}</Text>
+                        <Text style={[styles.transactionDescription, { color: colors.textSecondary }]} numberOfLines={1}>
+                            {transaction.description}
+                        </Text>
+                    </View>
+                    <View style={styles.transactionRight}>
+                        <Text style={[styles.transactionAmount, { color: amountColor }]} numberOfLines={1}>
+                            {sign}{currencySymbol}{Math.abs(transaction.displayAmount)}
+                        </Text>
+                        <Text style={[styles.transactionTime, { color: colors.textMuted }]}>{transaction.time}</Text>
+                    </View>
+                </ScalePressable>
+            </FadeInView>
         );
     };
 
-    const renderTransactionItem = (transaction) => {
-        return (
-            <TouchableOpacity
-                key={transaction.id}
-                style={[styles.transactionItem, { borderBottomColor: colors.border }]}
-                onPress={() => handleTransactionPress(transaction)}
-            >
-                <View
-                    style={[
-                        styles.transactionIcon,
-                        { backgroundColor: transaction.backgroundColor },
-                    ]}
-                >
-                    <FontAwesome
-                        name={transaction.icon}
-                        size={24}
-                        color={transaction.iconColor}
-                    />
-                </View>
-                <View style={styles.transactionDetails}>
-                    <Text style={[styles.transactionTitle, { color: colors.textPrimary }]}>{transaction.title}</Text>
-                    <Text style={[styles.transactionDescription, { color: colors.textSecondary }]}>
-                        {transaction.description}
-                    </Text>
-                </View>
-                <View style={styles.transactionRight}>
-                    <Text
-                        style={[
-                            styles.transactionAmount,
-                            { color: transaction.type === 'expense' ? '#FF5555' : transaction.type === 'income' ? '#00D09E' : '#0077FF' }
-                        ]}
-                    >
-                        {transaction.type === 'income' && transaction.displayAmount > 0 ? '+' : ''}
-                        {currencySymbol}{Math.abs(transaction.displayAmount)}
-                    </Text>
-                    <Text style={[styles.transactionTime, { color: colors.textSecondary }]}>{transaction.time}</Text>
-                </View>
-            </TouchableOpacity>
-        );
-    }
+    const greeting = (() => {
+        const h = new Date().getHours();
+        if (h < 12) return 'Good morning';
+        if (h < 18) return 'Good afternoon';
+        return 'Good evening';
+    })();
 
     if (loading) {
         return (
@@ -345,95 +344,108 @@ export default function HomeScreen() {
                 showsVerticalScrollIndicator={false}
                 contentContainerStyle={styles.scrollContent}
             >
-                {/* Header with gradient background */}
-                <LinearGradient
-                    colors={themeMode === 'dark' ? ['#1C1C1E', '#0D0E0F'] : ['#FFF8E1', '#FFFFFF']}
-                    style={styles.header}
-                >
-
-
-                    {/* Account Balance */}
-                    <Text style={[styles.balanceLabel, { color: colors.textSecondary }]}>Account Balance</Text>
-                    <Text style={[styles.balanceAmount, { color: colors.textPrimary }]}>{currencySymbol}{balance.toFixed(2)}</Text>
-
-                    {/* Income and Expense Cards */}
-                    <View style={styles.cardsContainer}>
-                        {/* Income Card */}
-                        <View style={[styles.card, styles.incomeCard]}>
-                            <View style={styles.cardIcon}>
-                                <FontAwesome name="arrow-down" size={20} color="#FFFFFF" />
-                            </View>
-                            <View style={styles.cardContent}>
-                                <Text style={styles.cardLabel}>Income</Text>
-                                <Text style={styles.cardAmount}>{currencySymbol}{totalIncome.toFixed(2)}</Text>
-                            </View>
-                        </View>
-
-                        {/* Expense Card */}
-                        <View style={[styles.card, styles.expenseCard]}>
-                            <View style={styles.cardIcon}>
-                                <FontAwesome name="arrow-up" size={20} color="#FFFFFF" />
-                            </View>
-                            <View style={styles.cardContent}>
-                                <Text style={styles.cardLabel}>Expenses</Text>
-                                <Text style={styles.cardAmount}>{currencySymbol}{totalExpenses.toFixed(2)}</Text>
-                            </View>
-                        </View>
+                {/* Greeting */}
+                <FadeInView style={styles.topRow}>
+                    <View>
+                        <Text style={[styles.greeting, { color: colors.textSecondary }]}>{greeting}</Text>
+                        <Text style={[styles.username, { color: colors.textPrimary }]}>{username || 'Welcome back'}</Text>
                     </View>
-                </LinearGradient>
+                    <ScalePressable
+                        style={[styles.avatar, { backgroundColor: colors.primaryLight }]}
+                        onPress={() => router.push('/(tab)/ProfileScreen')}
+                    >
+                        <Text style={[styles.avatarText, { color: colors.primary }]}>
+                            {(username || 'S').charAt(0).toUpperCase()}
+                        </Text>
+                    </ScalePressable>
+                </FadeInView>
 
-                {/* Spend Frequency Section */}
-                <View style={styles.section}>
+                {/* Balance card */}
+                <FadeInView delay={80} style={styles.heroWrap}>
+                    <LinearGradient
+                        colors={colors.gradient}
+                        start={{ x: 0, y: 0 }}
+                        end={{ x: 1, y: 1 }}
+                        style={[styles.heroCard, { shadowColor: colors.primary }]}
+                    >
+                        <View style={[styles.heroBlob, { top: -60, right: -40 }]} />
+                        <View style={[styles.heroBlob, { bottom: -80, left: -30, width: 160, height: 160 }]} />
 
-                    {/* Period Selector */}
-                    <View style={styles.periodSelector}>
-                        {['Today', 'Week', 'Month', 'Year'].map((period) => (
-                            <TouchableOpacity
-                                key={period}
-                                style={[
-                                    styles.periodButton,
-                                    selectedPeriod === period && { backgroundColor: themeMode === 'dark' ? '#2D2440' : '#FFF4E6' },
-                                ]}
-                                onPress={() => setSelectedPeriod(period)}
-                            >
-                                <Text
-                                    style={[
-                                        styles.periodText,
-                                        { color: selectedPeriod === period ? '#FFA500' : colors.textSecondary },
-                                        selectedPeriod === period && styles.periodTextActive,
-                                    ]}
+                        <Text style={styles.balanceLabel}>Total balance</Text>
+                        <CountUpText value={balance} prefix={currencySymbol} style={styles.balanceAmount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.6} />
+
+                        <View style={styles.cardsContainer}>
+                            <View style={styles.statCard}>
+                                <View style={styles.statIcon}>
+                                    <FontAwesome name="arrow-down" size={14} color="#FFFFFF" />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                    <Text style={styles.cardLabel} numberOfLines={1}>Income</Text>
+                                    <Text style={styles.cardAmount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{currencySymbol}{totalIncome.toFixed(2)}</Text>
+                                </View>
+                            </View>
+                            <View style={styles.statDivider} />
+                            <View style={styles.statCard}>
+                                <View style={styles.statIcon}>
+                                    <FontAwesome name="arrow-up" size={14} color="#FFFFFF" />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                    <Text style={styles.cardLabel} numberOfLines={1}>Expenses</Text>
+                                    <Text style={styles.cardAmount} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7}>{currencySymbol}{totalExpenses.toFixed(2)}</Text>
+                                </View>
+                            </View>
+                        </View>
+                    </LinearGradient>
+                </FadeInView>
+
+                {/* Period Selector */}
+                <FadeInView delay={160} style={styles.section}>
+                    <View style={[styles.periodSelector, { backgroundColor: colors.cardBackground, borderColor: colors.border }]}>
+                        {['Today', 'Week', 'Month', 'Year'].map((period) => {
+                            const active = selectedPeriod === period;
+                            return (
+                                <TouchableOpacity
+                                    key={period}
+                                    style={[styles.periodButton, active && { backgroundColor: colors.primary }]}
+                                    onPress={() => setSelectedPeriod(period)}
+                                    activeOpacity={0.8}
                                 >
-                                    {period}
-                                </Text>
-                            </TouchableOpacity>
-                        ))}
+                                    <Text numberOfLines={1} style={[styles.periodText, { color: active ? colors.onPrimary : colors.textSecondary }, active && styles.periodTextActive]}>
+                                        {period}
+                                    </Text>
+                                </TouchableOpacity>
+                            );
+                        })}
                     </View>
-                </View>
+                </FadeInView>
 
                 {/* Recent Transaction Section */}
                 <View style={styles.section}>
                     <View style={styles.sectionHeader}>
-                        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Recent Transaction</Text>
+                        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Recent transactions</Text>
                         <TouchableOpacity
                             style={[styles.seeAllButton, { backgroundColor: colors.primaryLight }]}
                             onPress={() => router.push("/(tab)/TransactionScreen")}
                         >
-                            <Text style={[styles.seeAllText, { color: colors.primary }]}>See All</Text>
+                            <Text style={[styles.seeAllText, { color: colors.primary }]}>See all</Text>
                         </TouchableOpacity>
                     </View>
 
-                    {/* Transaction List */}
                     {recentTransactions.length === 0 ? (
-                        <View style={styles.emptyContainer}>
-                            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>Please add transaction</Text>
-                        </View>
+                        <FadeInView style={[styles.emptyContainer, { backgroundColor: colors.cardBackground, borderColor: colors.border }]}>
+                            <View style={[styles.emptyIcon, { backgroundColor: colors.primaryLight }]}>
+                                <FontAwesome name="inbox" size={24} color={colors.primary} />
+                            </View>
+                            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>No transactions {selectedPeriod === 'Today' ? 'today' : 'in this period'}</Text>
+                            <Text style={[styles.emptyText, { color: colors.textSecondary }]}>Tap the + button to add one.</Text>
+                        </FadeInView>
                     ) : (
                         recentTransactions.map(renderTransactionItem)
                     )}
                 </View>
 
                 {/* Extra padding for bottom tab bar */}
-                <View style={{ height: 100 }} />
+                <View style={{ height: 110 }} />
             </ScrollView>
 
             <TransactionActionModal
@@ -441,192 +453,95 @@ export default function HomeScreen() {
                 onClose={() => setModalVisible(false)}
                 onEdit={handleEdit}
                 onDelete={handleDelete}
+                transaction={selectedTransaction}
             />
         </View>
     );
 }
 
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-    },
-    scrollContent: {
-        paddingBottom: 20,
-    },
-    header: {
-        paddingTop: 60,
-        paddingHorizontal: 20,
-        paddingBottom: 30,
-        borderBottomLeftRadius: 0,
-        borderBottomRightRadius: 0,
-    },
-    profileContainer: {
+    container: { flex: 1 },
+    scrollContent: { paddingBottom: 20, ...contentContainer },
+    topRow: {
+        flexDirection: 'row',
         alignItems: 'center',
-        marginBottom: 20,
+        justifyContent: 'space-between',
+        paddingTop: headerTop(12),
+        paddingHorizontal: 20,
+        marginBottom: 18,
     },
-    profileImage: {
-        width: 80,
-        height: 80,
-        borderRadius: 40,
-        borderWidth: 3,
-        borderColor: '#7C3FED',
+    greeting: { fontSize: 14, marginBottom: 2 },
+    username: { fontSize: 22, fontWeight: '700' },
+    avatar: { width: 46, height: 46, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+    avatarText: { fontSize: 18, fontWeight: '700' },
+    heroWrap: { paddingHorizontal: 20 },
+    heroCard: {
+        borderRadius: 28,
+        padding: isSmallDevice ? 16 : 22,
+        overflow: 'hidden',
+        shadowOffset: { width: 0, height: 14 },
+        shadowOpacity: 0.3,
+        shadowRadius: 24,
+        elevation: 10,
     },
-    balanceLabel: {
-        textAlign: 'center',
-        fontSize: 14,
-        color: '#999999',
-        marginBottom: 8,
+    heroBlob: {
+        position: 'absolute',
+        width: 200,
+        height: 200,
+        borderRadius: 100,
+        backgroundColor: 'rgba(255,255,255,0.09)',
     },
-    balanceAmount: {
-        textAlign: 'center',
-        fontSize: 48,
-        fontWeight: 'bold',
-        color: '#000000',
-        marginBottom: 30,
-    },
+    balanceLabel: { fontSize: 14, color: 'rgba(255,255,255,0.8)', marginBottom: 6 },
+    balanceAmount: { fontSize: ms(36), fontWeight: '800', color: '#FFFFFF', marginBottom: 22, letterSpacing: 0.3 },
     cardsContainer: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
-        gap: 16,
+        alignItems: 'center',
+        backgroundColor: 'rgba(255,255,255,0.14)',
+        borderRadius: 20,
+        padding: isSmallDevice ? 10 : 14,
     },
-    card: {
-        flex: 1,
-        padding: 16,
-        borderRadius: 24,
-        gap: 8,
-        justifyContent: 'space-between',
-    },
-    incomeCard: {
-        backgroundColor: '#00D09E',
-    },
-    expenseCard: {
-        backgroundColor: '#FF5555',
-    },
-    cardIcon: {
-        width: 44,
-        height: 44,
+    statCard: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
+    statDivider: { width: 1, height: 36, backgroundColor: 'rgba(255,255,255,0.25)', marginHorizontal: isSmallDevice ? 8 : 12 },
+    statIcon: {
+        width: isSmallDevice ? 28 : 34,
+        height: isSmallDevice ? 28 : 34,
         borderRadius: 12,
-        backgroundColor: 'rgba(255, 255, 255, 0.2)',
+        backgroundColor: 'rgba(255,255,255,0.22)',
         justifyContent: 'center',
         alignItems: 'center',
-        marginBottom: 4,
     },
-    cardContent: {
-        // Removed flex: 1
-    },
-    cardLabel: {
-        fontSize: 14,
-        color: '#FFFFFF',
-        opacity: 0.9,
-        marginBottom: 4,
-    },
-    cardAmount: {
-        fontSize: 22,
-        fontWeight: 'bold',
-        color: '#FFFFFF',
-    },
-    section: {
-        paddingHorizontal: 20,
-        marginTop: 30,
-    },
-    sectionHeader: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 20,
-    },
-    sectionTitle: {
-        fontSize: 18,
-        fontWeight: 'bold',
-    },
-    seeAllButton: {
-        backgroundColor: '#F0E6FF',
-        paddingHorizontal: 16,
-        paddingVertical: 8,
-        borderRadius: 20,
-    },
-    seeAllText: {
-        color: '#7C3FED',
-        fontSize: 14,
-        fontWeight: '600',
-    },
-    chartContainer: {
-        marginVertical: 20,
-        alignItems: 'center',
-    },
-    periodSelector: {
-        flexDirection: 'row',
-        justifyContent: 'space-around',
-        gap: 8,
-    },
-    periodButton: {
-        flex: 1,
-        paddingVertical: 12,
-        borderRadius: 20,
-        alignItems: 'center',
-    },
-    periodButtonActive: {
-        backgroundColor: '#FFF4E6',
-    },
-    periodText: {
-        fontSize: 14,
-        color: '#999999',
-    },
-    periodTextActive: {
-        color: '#FFA500',
-        fontWeight: '600',
-    },
+    cardLabel: { fontSize: ms(12), color: 'rgba(255,255,255,0.8)', marginBottom: 2 },
+    cardAmount: { fontSize: ms(16), fontWeight: '700', color: '#FFFFFF' },
+    section: { paddingHorizontal: 20, marginTop: 24 },
+    sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
+    sectionTitle: { fontSize: 18, fontWeight: '700' },
+    seeAllButton: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20 },
+    seeAllText: { fontSize: 13, fontWeight: '700' },
+    periodSelector: { flexDirection: 'row', padding: 5, borderRadius: 18, borderWidth: 1 },
+    periodButton: { flex: 1, paddingVertical: 10, borderRadius: 14, alignItems: 'center' },
+    periodText: { fontSize: ms(14), fontWeight: '500' },
+    periodTextActive: { fontWeight: '700' },
     transactionItem: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingVertical: 16,
-        borderBottomWidth: 1,
+        padding: 14,
+        borderRadius: 20,
+        marginBottom: 10,
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.05,
+        shadowRadius: 10,
+        elevation: 1,
     },
-    transactionIcon: {
-        width: 60,
-        height: 60,
-        borderRadius: 16,
-        justifyContent: 'center',
-        alignItems: 'center',
-        marginRight: 12,
-    },
-    transactionDetails: {
-        flex: 1,
-    },
-    transactionTitle: {
-        fontSize: 16,
-        fontWeight: '600',
-        marginBottom: 4,
-    },
-    transactionDescription: {
-        fontSize: 13,
-        color: '#999999',
-    },
-    transactionRight: {
-        alignItems: 'flex-end',
-    },
-    transactionAmount: {
-        fontSize: 16,
-        fontWeight: 'bold',
-        color: '#FF5555',
-        marginBottom: 4,
-    },
-    transactionTime: {
-        fontSize: 13,
-        color: '#999999',
-    },
-    loadingContainer: {
-        flex: 1,
-        justifyContent: 'center',
-        alignItems: 'center',
-    },
-    emptyContainer: {
-        paddingVertical: 20,
-        alignItems: 'center',
-        justifyContent: 'center',
-    },
-    emptyText: {
-        fontSize: 14,
-        fontStyle: 'italic',
-    },
+    transactionIcon: { width: 48, height: 48, borderRadius: 16, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+    transactionDetails: { flex: 1, marginRight: 8 },
+    transactionTitle: { fontSize: 15, fontWeight: '600', marginBottom: 3 },
+    transactionDescription: { fontSize: 13 },
+    transactionRight: { alignItems: 'flex-end', maxWidth: '42%' },
+    transactionAmount: { fontSize: 15, fontWeight: '700', marginBottom: 3 },
+    transactionTime: { fontSize: 12 },
+    loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+    emptyContainer: { paddingVertical: 28, alignItems: 'center', justifyContent: 'center', borderRadius: 20, borderWidth: 1, borderStyle: 'dashed' },
+    emptyIcon: { width: 52, height: 52, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
+    emptyTitle: { fontSize: 15, fontWeight: '600', marginBottom: 4 },
+    emptyText: { fontSize: 13 },
 });

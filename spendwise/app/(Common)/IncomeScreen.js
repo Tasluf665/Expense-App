@@ -14,9 +14,13 @@ import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { useRouter } from 'expo-router';
 import { supabase } from '../../lib/supabase';
 import { useSelector } from 'react-redux';
-import { getColors } from '../../utils/themeSlice';
+import useAppTheme from '../../utils/useAppTheme';
+import { headerTop, ms, contentContainer } from '../../utils/responsive';
 import { format } from 'date-fns';
-import DateTimePicker from '@react-native-community/datetimepicker';
+import DatePickerField from '../../components/DatePickerField';
+import CommonButton from '../../components/CommonButton';
+import { FadeInView } from '../../components/Motion';
+import { withAlpha } from '../../constant/Palettes';
 
 import { useLocalSearchParams } from 'expo-router';
 
@@ -25,8 +29,7 @@ export default function IncomeScreen() {
     const isEditMode = params.mode === 'edit';
 
     const [amount, setAmount] = useState(params.amount || '');
-    const [date, setDate] = useState(new Date());
-    const [showDatePicker, setShowDatePicker] = useState(false);
+    const [date, setDate] = useState(params.date ? new Date(params.date) : new Date());
     const [selectedCategory, setSelectedCategory] = useState(null);
     const [description, setDescription] = useState(params.description || '');
     const [selectedWallet, setSelectedWallet] = useState(null);
@@ -34,8 +37,8 @@ export default function IncomeScreen() {
     const [showWalletDropdown, setShowWalletDropdown] = useState(false);
     const router = useRouter();
     const currencySymbol = useSelector((state) => state.currency.symbol);
-    const themeMode = useSelector((state) => state.theme.mode);
-    const colors = getColors(themeMode);
+    const { colors } = useAppTheme();
+    const styles = React.useMemo(() => makeStyles(colors), [colors]);
 
     const [categories, setCategories] = useState([]);
 
@@ -159,7 +162,7 @@ export default function IncomeScreen() {
             >
                 {/* Header with Green Gradient */}
                 <LinearGradient
-                    colors={['#00D09E', '#00B887']}
+                    colors={colors.incomeGradient}
                     style={styles.header}
                 >
                     {/* Back Button */}
@@ -202,12 +205,12 @@ export default function IncomeScreen() {
                         >
                             {selectedCategory ? selectedCategory.name : 'Category'}
                         </Text>
-                        <FontAwesome name="chevron-down" size={16} color="#B0B0B0" />
+                        <FontAwesome name="chevron-down" size={14} color={colors.textMuted} />
                     </TouchableOpacity>
 
                     {/* Category Dropdown Menu */}
                     {showCategoryDropdown && (
-                        <View style={styles.dropdownMenu}>
+                        <FadeInView duration={220} from={-6} style={styles.dropdownMenu}>
                             {categories.map((category) => (
                                 <TouchableOpacity
                                     key={category.id}
@@ -217,18 +220,18 @@ export default function IncomeScreen() {
                                         setShowCategoryDropdown(false);
                                     }}
                                 >
-                                    <FontAwesome name={category.icon} size={16} color={category.color || "#00D09E"} />
+                                    <FontAwesome name={category.icon} size={16} color={category.color || colors.income} />
                                     <Text style={styles.dropdownItemText}>{category.name}</Text>
                                 </TouchableOpacity>
                             ))}
-                        </View>
+                        </FadeInView>
                     )}
 
                     {/* Description Input */}
                     <TextInput
                         style={styles.descriptionInput}
                         placeholder="Description"
-                        placeholderTextColor="#B0B0B0"
+                        placeholderTextColor={colors.textMuted}
                         value={description}
                         onChangeText={setDescription}
                         multiline
@@ -248,12 +251,12 @@ export default function IncomeScreen() {
                         >
                             {selectedWallet ? selectedWallet.name : 'Wallet'}
                         </Text>
-                        {!isEditMode && <FontAwesome name="chevron-down" size={16} color="#B0B0B0" />}
+                        {!isEditMode && <FontAwesome name="chevron-down" size={14} color={colors.textMuted} />}
                     </TouchableOpacity>
 
                     {/* Wallet Dropdown Menu */}
                     {showWalletDropdown && (
-                        <View style={styles.dropdownMenu}>
+                        <FadeInView duration={220} from={-6} style={styles.dropdownMenu}>
                             {wallets.map((wallet) => (
                                 <TouchableOpacity
                                     key={wallet.id}
@@ -263,63 +266,45 @@ export default function IncomeScreen() {
                                         setShowWalletDropdown(false);
                                     }}
                                 >
-                                    <FontAwesome name="bank" size={16} color="#00D09E" />
+                                    <FontAwesome name={wallet.icon || "bank"} size={16} color={wallet.color || colors.income} />
                                     <Text style={styles.dropdownItemText}>{wallet.name}</Text>
                                 </TouchableOpacity>
                             ))}
-                        </View>
+                        </FadeInView>
                     )}
 
                     {/* Date Picker */}
-                    <TouchableOpacity
-                        style={styles.inputField}
-                        onPress={() => setShowDatePicker(true)}
-                    >
-                        <Text style={[styles.inputLabel, { color: '#000', fontWeight: '500' }]}>
-                            {format(date, 'dd MMM yyyy')}
-                        </Text>
-                        <FontAwesome name="calendar" size={16} color="#B0B0B0" />
-                    </TouchableOpacity>
-
-                    {showDatePicker && (
-                        <DateTimePicker
-                            value={date}
-                            mode="date"
-                            display="default"
-                            onChange={(event, selectedDate) => {
-                                setShowDatePicker(false);
-                                if (selectedDate) setDate(selectedDate);
-                            }}
-                        />
-                    )}
+                    <DatePickerField value={date} onChange={setDate} />
 
                     {/* Continue Button */}
-                    <TouchableOpacity
-                        style={styles.continueButton}
+                    <CommonButton
+                        title={isEditMode ? 'Update' : 'Continue'}
                         onPress={handleContinue}
-                    >
-                        <Text style={styles.continueButtonText}>{isEditMode ? 'Update' : 'Continue'}</Text>
-                    </TouchableOpacity>
+                        backgroundColor={colors.income}
+                        textColor={colors.onPrimary}
+                        style={styles.continueButton}
+                    />
                 </View>
             </ScrollView>
         </KeyboardAvoidingView>
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (c) => StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: c.cardBackground,
     },
     scrollContent: {
         paddingBottom: 20,
     },
     header: {
         padding: 20,
-        paddingTop: 50,
-        paddingBottom: 40,
+        paddingTop: headerTop(10),
+        paddingBottom: 64,
     },
     headerTop: {
+        ...contentContainer,
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
@@ -328,33 +313,41 @@ const styles = StyleSheet.create({
     headerTitle: {
         fontSize: 20,
         fontWeight: '600',
-        color: '#FFFFFF',
+        color: c.onPrimary,
     },
     amountLabel: {
+        ...contentContainer,
         fontSize: 16,
         color: 'rgba(255, 255, 255, 0.8)',
         marginBottom: 16,
     },
     amountInputContainer: {
+        ...contentContainer,
         flexDirection: 'row',
         alignItems: 'center',
     },
     currencySymbol: {
-        fontSize: 48,
+        fontSize: ms(44),
         fontWeight: 'bold',
-        color: '#FFFFFF',
+        color: c.onPrimary,
         marginRight: 8,
     },
     amountInput: {
         flex: 1,
-        fontSize: 48,
+        fontSize: ms(44),
         fontWeight: 'bold',
-        color: '#FFFFFF',
+        color: c.onPrimary,
         padding: 0,
     },
     formSection: {
+        ...contentContainer,
         paddingHorizontal: 20,
-        paddingTop: 30,
+        paddingTop: 28,
+        marginTop: -32,
+        paddingBottom: 32,
+        borderTopLeftRadius: 32,
+        borderTopRightRadius: 32,
+        backgroundColor: c.cardBackground,
     },
     inputField: {
         flexDirection: 'row',
@@ -363,23 +356,23 @@ const styles = StyleSheet.create({
         paddingVertical: 16,
         paddingHorizontal: 16,
         borderWidth: 1,
-        borderColor: '#E5E5E5',
-        borderRadius: 12,
+        borderColor: c.border,
+        borderRadius: 16,
         marginBottom: 16,
-        backgroundColor: '#F9F9F9',
+        backgroundColor: c.inputBackground,
     },
     inputLabel: {
         fontSize: 16,
-        color: '#B0B0B0',
+        color: c.textMuted,
     },
     inputLabelSelected: {
-        color: '#000000',
+        color: c.textPrimary,
         fontWeight: '500',
     },
     dropdownMenu: {
-        backgroundColor: '#F9F9F9',
+        backgroundColor: c.inputBackground,
         borderWidth: 1,
-        borderColor: '#E5E5E5',
+        borderColor: c.border,
         borderRadius: 12,
         marginBottom: 16,
         overflow: 'hidden',
@@ -391,22 +384,22 @@ const styles = StyleSheet.create({
         paddingHorizontal: 16,
         gap: 12,
         borderBottomWidth: 1,
-        borderBottomColor: '#F0F0F0',
+        borderBottomColor: c.border,
     },
     dropdownItemText: {
         fontSize: 14,
-        color: '#000000',
+        color: c.textPrimary,
     },
     descriptionInput: {
         borderWidth: 1,
-        borderColor: '#E5E5E5',
+        borderColor: c.border,
         borderRadius: 12,
         paddingHorizontal: 16,
         paddingVertical: 16,
         fontSize: 16,
-        color: '#000000',
+        color: c.textPrimary,
         marginBottom: 16,
-        backgroundColor: '#F9F9F9',
+        backgroundColor: c.inputBackground,
         minHeight: 80,
         textAlignVertical: 'top',
     },
@@ -420,23 +413,23 @@ const styles = StyleSheet.create({
     repeatLabel: {
         fontSize: 16,
         fontWeight: '600',
-        color: '#000000',
+        color: c.textPrimary,
         marginBottom: 4,
     },
     repeatSubtext: {
         fontSize: 13,
-        color: '#999999',
+        color: c.textSecondary,
     },
     toggle: {
         width: 50,
         height: 28,
         borderRadius: 14,
-        backgroundColor: '#E8E8E8',
+        backgroundColor: c.inputBackground,
         justifyContent: 'center',
         paddingHorizontal: 2,
     },
     toggleActive: {
-        backgroundColor: '#D4F5EC',
+        backgroundColor: c.primaryLight,
     },
     toggleCircle: {
         width: 24,
@@ -448,7 +441,7 @@ const styles = StyleSheet.create({
         alignSelf: 'flex-end',
     },
     continueButton: {
-        backgroundColor: '#7C3FED',
+        marginTop: 8,
         paddingVertical: 16,
         borderRadius: 12,
         justifyContent: 'center',
@@ -457,6 +450,6 @@ const styles = StyleSheet.create({
     continueButtonText: {
         fontSize: 18,
         fontWeight: '600',
-        color: '#FFFFFF',
+        color: c.onPrimary,
     },
 });

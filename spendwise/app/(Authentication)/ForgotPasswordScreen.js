@@ -1,3 +1,4 @@
+import React from 'react';
 import { useState, useEffect } from 'react';
 import {
     StyleSheet,
@@ -13,7 +14,6 @@ import { useDispatch, useSelector } from "react-redux";
 
 import CustomeTitle from '../../components/CustomeTitle';
 import CustomeFonts from '../../constant/CustomeFonts';
-import Colors from '../../constant/Colors';
 import CommonButton from '../../components/CommonButton';
 import CustomInput from '../../components/CustomInput';
 import { forgotPassword, resetError } from "../../utils/authSlice";
@@ -21,8 +21,11 @@ import LoadingActivityIndicator from '../../components/LoadingActivityIndicator'
 import ErrorDialog from '../../components/ErrorDialog';
 import SuccessDialog from '../../components/SuccessDialog';
 import { getErrorMessage } from '../../constant/HelperFun';
+import useAppTheme from '../../utils/useAppTheme';
 
 export default function ForgotPasswordScreen() {
+    const { colors } = useAppTheme();
+    const styles = React.useMemo(() => makeStyles(colors), [colors]);
     const dispatch = useDispatch();
     const { loading, error } = useSelector((state) => state.auth);
 
@@ -139,10 +142,10 @@ export default function ForgotPasswordScreen() {
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (c) => StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: Colors.Background,
+        backgroundColor: c.background,
     },
     scrollContent: {
         flexGrow: 1,
@@ -155,13 +158,13 @@ const styles = StyleSheet.create({
     title: {
         fontSize: 24,
         fontFamily: CustomeFonts.FunnelDisplay_Bold,
-        color: Colors.TextBlack,
+        color: c.textPrimary,
         marginBottom: hp('5%'),
         lineHeight: 36,
     },
 
     errorText: {
-        color: Colors.Red,
+        color: c.expense,
         textAlign: "center",
         marginVertical: hp(1),
     },

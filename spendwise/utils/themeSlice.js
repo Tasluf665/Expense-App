@@ -1,42 +1,13 @@
 import { createSlice } from "@reduxjs/toolkit";
+import { buildColors, DEFAULT_PALETTE, PALETTES } from "../constant/Palettes";
 
 const initialState = {
-    mode: 'light', // 'light' or 'dark'
+    mode: 'light',            // 'light' | 'dark'
+    palette: DEFAULT_PALETTE, // 'ocean' | 'emerald' | 'indigo' | 'sunset'
 };
 
-// Color palettes for both themes
-export const lightColors = {
-    background: '#FFFFFF',
-    cardBackground: '#F9F9F9',
-    textPrimary: '#000000',
-    textSecondary: '#91919F',
-    border: '#E5E5E5',
-    primary: '#7C3FED',
-    primaryLight: '#EEE5FF',
-    expense: '#FD3C4A',
-    income: '#00A86B',
-    transfer: '#0077FF',
-    divider: '#F6F6F6',
-};
-
-export const darkColors = {
-    background: '#0D0E0F',
-    cardBackground: '#1C1C1E',
-    textPrimary: '#FFFFFF',
-    textSecondary: '#8E8E93',
-    border: '#2C2C2E',
-    primary: '#9D6FFF',
-    primaryLight: '#2D2440',
-    expense: '#FF5C5C',
-    income: '#00D09E',
-    transfer: '#4D9FFF',
-    divider: '#2C2C2E',
-};
-
-// Helper function to get colors based on theme
-export const getColors = (mode) => {
-    return mode === 'dark' ? darkColors : lightColors;
-};
+// Kept for backwards compatibility: returns the colours for a mode (and palette).
+export const getColors = (mode, palette = DEFAULT_PALETTE) => buildColors(palette, mode);
 
 const themeSlice = createSlice({
     name: "theme",
@@ -46,10 +17,13 @@ const themeSlice = createSlice({
             state.mode = state.mode === 'light' ? 'dark' : 'light';
         },
         setTheme: (state, action) => {
-            state.mode = action.payload; // 'light' or 'dark'
+            state.mode = action.payload;
+        },
+        setPalette: (state, action) => {
+            if (PALETTES[action.payload]) state.palette = action.payload;
         },
     },
 });
 
-export const { toggleTheme, setTheme } = themeSlice.actions;
+export const { toggleTheme, setTheme, setPalette } = themeSlice.actions;
 export default themeSlice.reducer;

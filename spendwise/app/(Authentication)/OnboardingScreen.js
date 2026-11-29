@@ -1,12 +1,13 @@
 
-import { useState, useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import PagerView from 'react-native-pager-view';
+import { useState, useEffect, useMemo, useRef } from 'react';
+import { StyleSheet, Text, View, Animated } from 'react-native';
+import PagerView from '../../components/Pager';
 import { router } from 'expo-router';
 
 import { supabase } from '../../lib/supabase';
 import { OnboardingData } from '../../constant/AppData.js'
-import Colors from '../../constant/Colors.js';
+import useAppTheme from '../../utils/useAppTheme';
+import { FadeInView } from '../../components/Motion';
 import CommonButton from '../../components/CommonButton.js';
 import LoadingActivityIndicator from '../../components/LoadingActivityIndicator';
 import CustomeFonts from '../../constant/CustomeFonts.js';
@@ -16,6 +17,8 @@ import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-nat
 export default function OnboardingScreen() {
     const [currentPage, setCurrentPage] = useState(0);
     const [isLoading, setIsLoading] = useState(true);
+    const { colors } = useAppTheme();
+    const styles = useMemo(() => makeStyles(colors), [colors]);
 
     useEffect(() => {
         checkSession();
@@ -65,7 +68,10 @@ export default function OnboardingScreen() {
                     return (
                         <View key={item.id} style={styles.scrollableContent}>
                             <View style={styles.imageContainer}>
-                                <ImageComponent width={250} height={250} />
+                                <View style={styles.imageHalo} />
+                                <View style={{ zIndex: 1 }}>
+                                    <ImageComponent width={250} height={250} />
+                                </View>
                             </View>
 
                             <View style={styles.content}>
@@ -81,13 +87,7 @@ export default function OnboardingScreen() {
             <View style={styles.fixedBottomSection}>
                 <View style={styles.dotsContainer}>
                     {OnboardingData.map((_, index) => (
-                        <View
-                            key={index}
-                            style={[
-                                styles.dot,
-                                index === currentPage && styles.activeDot,
-                            ]}
-                        />
+                        <Dot key={index} active={index === currentPage} colors={colors} />
                     ))}
                 </View>
 
@@ -99,8 +99,7 @@ export default function OnboardingScreen() {
                 <CommonButton
                     title="Login"
                     onPress={handleLogin}
-                    backgroundColor={Colors.Secondary}
-                    textColor={Colors.TextSecondary}
+                    variant="secondary"
                     style={{ marginBottom: 12 }}
                 />
 
@@ -109,20 +108,47 @@ export default function OnboardingScreen() {
     );
 }
 
-const styles = StyleSheet.create({
+function Dot({ active, colors }) {
+    const w = useRef(new Animated.Value(active ? 28 : 8)).current;
+    useEffect(() => {
+        Animated.spring(w, { toValue: active ? 28 : 8, useNativeDriver: false, friction: 7 }).start();
+    }, [active]);
+    return (
+        <Animated.View
+            style={{
+                width: w,
+                height: 8,
+                borderRadius: 4,
+                marginHorizontal: 4,
+                backgroundColor: active ? colors.primary : colors.border,
+            }}
+        />
+    );
+}
+
+const makeStyles = (c) => StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: Colors.Background,
+        backgroundColor: c.background,
     },
     pagerView: {
         flex: 1,
     },
     scrollableContent: {
         flex: 1,
-        backgroundColor: Colors.Background,
+        backgroundColor: c.background,
         paddingHorizontal: wp(4),
         paddingTop: hp(6),
         justifyContent: 'flex-start',
+    },
+    imageHalo: {
+        position: 'absolute',
+        width: 260,
+        height: 260,
+        borderRadius: 130,
+        backgroundColor: c.primaryLight,
+        opacity: 0.55,
+        zIndex: 0,
     },
     imageContainer: {
         height: hp(40),
@@ -135,23 +161,23 @@ const styles = StyleSheet.create({
     },
     title: {
         fontSize: 28,
-        color: Colors.TextBlack,
+        color: c.textPrimary,
         marginBottom: hp(2),
         lineHeight: 34,
         fontFamily: CustomeFonts.FunnelDisplay_SemiBold
     },
     description: {
         fontSize: 14,
-        color: Colors.TextGray,
+        color: c.textSecondary,
         lineHeight: 20,
         fontFamily: CustomeFonts.FunnelDisplay_Regular
     },
     fixedBottomSection: {
-        backgroundColor: Colors.Background,
+        backgroundColor: c.cardBackground,
         paddingHorizontal: wp(6),
         paddingVertical: hp(3),
-        borderTopWidth: 1,
-        borderTopColor: Colors.BorderLight,
+        borderTopLeftRadius: 28,
+        borderTopRightRadius: 28,
     },
     dotsContainer: {
         flexDirection: 'row',
@@ -163,13 +189,13 @@ const styles = StyleSheet.create({
         width: 8,
         height: 8,
         borderRadius: 4,
-        backgroundColor: Colors.BorderDark,
+        backgroundColor: c.border,
         marginHorizontal: 4,
     },
     activeDot: {
         width: 30,
         height: 8,
-        backgroundColor: Colors.Primary,
+        backgroundColor: c.primary,
         borderRadius: 4,
     },
 

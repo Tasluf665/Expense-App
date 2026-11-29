@@ -6,6 +6,7 @@ import {
     TouchableOpacity,
     ScrollView,
     Dimensions,
+    useWindowDimensions,
     Image,
     Modal,
     ActivityIndicator,
@@ -16,16 +17,20 @@ import FontAwesome from '@expo/vector-icons/FontAwesome';
 import { LineChart, PieChart } from 'react-native-gifted-charts';
 import { supabase } from '../../lib/supabase';
 import { useSelector } from 'react-redux';
-import { getColors } from '../../utils/themeSlice';
+import useAppTheme from '../../utils/useAppTheme';
+import { headerTop, ms, contentContainer, CONTENT_MAX_WIDTH } from '../../utils/responsive';
+import { withAlpha } from '../../constant/Palettes';
+import { FadeInView, GrowBar, stagger } from '../../components/Motion';
 import { format } from 'date-fns';
 
-const { width } = Dimensions.get('window');
 
 export default function ExportScreen() {
     const router = useRouter();
+    const { width: windowWidth } = useWindowDimensions();
+    const chartWidth = Math.min(windowWidth, CONTENT_MAX_WIDTH) - 40 - 20;
     const currencySymbol = useSelector((state) => state.currency.symbol);
-    const themeMode = useSelector((state) => state.theme.mode);
-    const themeColors = getColors(themeMode);
+    const { colors: themeColors } = useAppTheme();
+    const styles = React.useMemo(() => makeStyles(themeColors), [themeColors]);
     // Helper to generate last 12 months
     const generateLast12Months = () => {
         const months = [];
@@ -60,13 +65,13 @@ export default function ExportScreen() {
 
     // Color Palette
     const colors = {
-        primary: '#7F3DFF',
-        primaryLight: '#EEE5FF',
-        expense: '#FD3C4A',
-        income: '#00A86B',
-        text: '#0D0E0F',
-        gray: '#91919F',
-        bg: '#FFFFFF',
+        primary: themeColors.primary,
+        primaryLight: themeColors.primaryLight,
+        expense: themeColors.expense,
+        income: themeColors.income,
+        text: themeColors.textPrimary,
+        gray: themeColors.textSecondary,
+        bg: themeColors.background,
     };
 
     // ... imports
@@ -285,15 +290,15 @@ export default function ExportScreen() {
         if (categoryMapState[category]?.color) return categoryMapState[category].color;
 
         const categoryColors = {
-            'Shopping': '#FCAE12',
-            'Subscription': '#7F3DFF',
-            'Food': '#FD3C4A',
-            'Transport': '#3B82F6',
-            'Salary': '#00A86B',
-            'Passive Income': '#00A86B',
-            'Other': '#EEE5FF',
+            'Shopping': '#F59E0B',
+            'Subscription': themeColors.primary,
+            'Food': themeColors.expense,
+            'Transport': themeColors.transfer,
+            'Salary': themeColors.income,
+            'Passive Income': themeColors.income,
+            'Other': themeColors.textMuted,
         };
-        return categoryColors[category] || '#91919F';
+        return categoryColors[category] || themeColors.textSecondary;
     }
 
     const renderHeader = () => (
@@ -302,7 +307,14 @@ export default function ExportScreen() {
                 <FontAwesome name="arrow-left" size={24} color={themeColors.textPrimary} />
             </TouchableOpacity>
             <Text style={[styles.headerTitle, { color: themeColors.textPrimary }]}>Financial Report</Text>
-            <View style={{ width: 24 }} />
+            <TouchableOpacity
+                onPress={() => router.push('/(Common)/StatementScreen')}
+                style={[styles.pdfButton, { backgroundColor: themeColors.primaryLight }]}
+                accessibilityLabel="Download PDF statement"
+            >
+                <FontAwesome name="file-pdf-o" size={14} color={themeColors.primary} />
+                <Text style={[styles.pdfButtonText, { color: themeColors.primary }]}>PDF</Text>
+            </TouchableOpacity>
         </View>
     );
 
@@ -321,13 +333,13 @@ export default function ExportScreen() {
                     style={[styles.chartBtn, { backgroundColor: chartType === 'line' ? themeColors.primary : themeColors.cardBackground }]}
                     onPress={() => setChartType('line')}
                 >
-                    <FontAwesome name="line-chart" size={16} color={chartType === 'line' ? '#fff' : themeColors.primary} />
+                    <FontAwesome name="line-chart" size={16} color={chartType === 'line' ? themeColors.onPrimary : themeColors.primary} />
                 </TouchableOpacity>
                 <TouchableOpacity
                     style={[styles.chartBtn, { backgroundColor: chartType === 'pie' ? themeColors.primary : themeColors.cardBackground }]}
                     onPress={() => setChartType('pie')}
                 >
-                    <FontAwesome name="pie-chart" size={16} color={chartType === 'pie' ? '#fff' : themeColors.primary} />
+                    <FontAwesome name="pie-chart" size={16} color={chartType === 'pie' ? themeColors.onPrimary : themeColors.primary} />
                 </TouchableOpacity>
             </View>
         </View>
@@ -387,7 +399,9 @@ export default function ExportScreen() {
                         <LineChart
                             data={chartData}
                             height={180}
-                            width={width - 40}
+                            width={chartWidth}
+                            yAxisLabelWidth={0}
+                            adjustToWidth
                             spacing={40}
                             color={colors.primary}
                             thickness={3}
@@ -402,6 +416,10 @@ export default function ExportScreen() {
                             hideAxesAndRules
                             hideDataPoints={false}
                             dataPointsColor={colors.primary}
+                            isAnimated
+                            animateOnDataChange
+                            animationDuration={900}
+                            onDataChangeAnimationDuration={500}
                         />
                     ) : (
                         <View style={{ alignItems: 'center' }}>
@@ -431,13 +449,13 @@ export default function ExportScreen() {
                         style={[styles.toggleBtn, { backgroundColor: transactionType === 'expense' ? themeColors.primary : themeColors.cardBackground }]}
                         onPress={() => setTransactionType('expense')}
                     >
-                        <Text style={[styles.toggleText, { color: transactionType === 'expense' ? '#FFFFFF' : themeColors.textPrimary }]}>Expense</Text>
+                        <Text style={[styles.toggleText, { color: transactionType === 'expense' ? themeColors.onPrimary : themeColors.textPrimary }]}>Expense</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                         style={[styles.toggleBtn, { backgroundColor: transactionType === 'income' ? themeColors.primary : themeColors.cardBackground }]}
                         onPress={() => setTransactionType('income')}
                     >
-                        <Text style={[styles.toggleText, { color: transactionType === 'income' ? '#FFFFFF' : themeColors.textPrimary }]}>Income</Text>
+                        <Text style={[styles.toggleText, { color: transactionType === 'income' ? themeColors.onPrimary : themeColors.textPrimary }]}>Income</Text>
                     </TouchableOpacity>
                 </View>
 
@@ -463,9 +481,9 @@ export default function ExportScreen() {
                     {chartType === 'line' ? (
                         // TRANSACTION LIST
                         transactions.map((item, index) => (
-                            <View key={index} style={[styles.transactionItem, { backgroundColor: themeColors.cardBackground }]}>
-                                <View style={[styles.iconContainer, { backgroundColor: (categoryMapState[item.category]?.color || '#FCAE12') + '20' }]}>
-                                    <FontAwesome name={getCategoryIcon(item.category)} size={24} color={categoryMapState[item.category]?.color || '#FCAE12'} />
+                            <FadeInView key={index} delay={stagger(index, 35, 300)} style={[styles.transactionItem, { backgroundColor: themeColors.cardBackground }]}>
+                                <View style={[styles.iconContainer, { backgroundColor: withAlpha(categoryMapState[item.category]?.color || '#F59E0B', 0.14) }]}>
+                                    <FontAwesome name={getCategoryIcon(item.category)} size={24} color={categoryMapState[item.category]?.color || '#F59E0B'} />
                                 </View>
                                 <View style={{ flex: 1, marginLeft: 12 }}>
                                     <Text style={[styles.itemTitle, { color: themeColors.textPrimary }]}>{item.category}</Text>
@@ -479,7 +497,7 @@ export default function ExportScreen() {
                                         {item.created_at ? format(new Date(item.created_at), 'dd MMM, hh:mm a') : ''}
                                     </Text>
                                 </View>
-                            </View>
+                            </FadeInView>
                         ))
                     ) : (
                         // CATEGORY LIST
@@ -493,11 +511,11 @@ export default function ExportScreen() {
                                     </Text>
                                 </View>
                                 <View style={styles.progressBarBg}>
-                                    <View
-                                        style={[
-                                            styles.progressBarFill,
-                                            { width: item.text, backgroundColor: item.color }
-                                        ]}
+                                    <GrowBar
+                                        percent={parseFloat(item.text) || 0}
+                                        color={item.color}
+                                        delay={stagger(index, 60, 400)}
+                                        style={styles.progressBarFill}
                                     />
                                 </View>
                             </View>
@@ -529,7 +547,7 @@ export default function ExportScreen() {
                                         onPress={() => { setTimeRange(month); setShowTimeRangeModal(false); }}
                                     >
                                         <Text style={[styles.menuText, timeRange === month && styles.menuTextActive]}>{month}</Text>
-                                        {timeRange === month && <FontAwesome name="check" size={14} color="#7F3DFF" />}
+                                        {timeRange === month && <FontAwesome name="check" size={14} color={themeColors.primary} />}
                                     </TouchableOpacity>
                                     {index < monthList.length - 1 && <View style={styles.menuDivider} />}
                                 </View>
@@ -557,7 +575,7 @@ export default function ExportScreen() {
                             onPress={() => handleViewModeSelect('Transaction')}
                         >
                             <Text style={[styles.menuText, chartType === 'line' && styles.menuTextActive]}>Transaction</Text>
-                            {chartType === 'line' && <FontAwesome name="check" size={14} color="#7F3DFF" />}
+                            {chartType === 'line' && <FontAwesome name="check" size={14} color={themeColors.primary} />}
                         </TouchableOpacity>
                         <View style={styles.menuDivider} />
                         <TouchableOpacity
@@ -565,7 +583,7 @@ export default function ExportScreen() {
                             onPress={() => handleViewModeSelect('Category')}
                         >
                             <Text style={[styles.menuText, chartType === 'pie' && styles.menuTextActive]}>Category</Text>
-                            {chartType === 'pie' && <FontAwesome name="check" size={14} color="#7F3DFF" />}
+                            {chartType === 'pie' && <FontAwesome name="check" size={14} color={themeColors.primary} />}
                         </TouchableOpacity>
                     </View>
                 </TouchableOpacity>
@@ -574,17 +592,27 @@ export default function ExportScreen() {
     );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (c) => StyleSheet.create({
+    pdfButton: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        paddingHorizontal: 12,
+        paddingVertical: 8,
+        borderRadius: 12,
+    },
+    pdfButtonText: { fontSize: 13, fontWeight: '700' },
     container: {
         flex: 1,
-        backgroundColor: '#fff',
+        backgroundColor: c.background,
         paddingHorizontal: 20,
+        ...contentContainer,
     },
     header: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
-        marginTop: 60,
+        marginTop: headerTop(16),
         marginBottom: 20,
     },
     headerTitle: {
@@ -601,7 +629,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         borderWidth: 1,
-        borderColor: '#EFEFEF',
+        borderColor: c.border,
         paddingHorizontal: 12,
         paddingVertical: 8,
         borderRadius: 20,
@@ -612,7 +640,7 @@ const styles = StyleSheet.create({
     },
     chartToggle: {
         flexDirection: 'row',
-        backgroundColor: '#F1F1FA',
+        backgroundColor: c.inputBackground,
         borderRadius: 8,
         padding: 2,
     },
@@ -621,17 +649,17 @@ const styles = StyleSheet.create({
         borderRadius: 6,
     },
     chartBtnActive: {
-        backgroundColor: '#7F3DFF',
+        backgroundColor: c.primary,
     },
     totalLabel: {
         textAlign: 'center',
-        color: '#91919F',
+        color: c.textSecondary,
         fontSize: 14,
         letterSpacing: 0.5,
     },
     totalAmount: {
         textAlign: 'center',
-        fontSize: 32,
+        fontSize: ms(30),
         fontWeight: '700',
         marginTop: 4,
         marginBottom: 20,
@@ -642,7 +670,7 @@ const styles = StyleSheet.create({
     },
     toggleContainer: {
         flexDirection: 'row',
-        backgroundColor: '#F1F1FA',
+        backgroundColor: c.inputBackground,
         borderRadius: 30,
         marginBottom: 20,
     },
@@ -653,14 +681,14 @@ const styles = StyleSheet.create({
         borderRadius: 30,
     },
     toggleBtnActive: {
-        backgroundColor: '#7F3DFF',
+        backgroundColor: c.primary,
     },
     toggleText: {
-        color: '#000',
+        color: c.textPrimary,
         fontWeight: '500',
     },
     toggleTextActive: {
-        color: '#fff',
+        color: c.onPrimary,
     },
     listHeader: {
         flexDirection: 'row',
@@ -672,7 +700,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         borderWidth: 1,
-        borderColor: '#EFEFEF',
+        borderColor: c.border,
         paddingHorizontal: 12,
         paddingVertical: 8,
         borderRadius: 20,
@@ -684,7 +712,7 @@ const styles = StyleSheet.create({
     sortBtn: {
         padding: 8,
         borderWidth: 1,
-        borderColor: '#EFEFEF',
+        borderColor: c.border,
         borderRadius: 8,
     },
     listContainer: {
@@ -694,11 +722,11 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         alignItems: 'center',
         marginBottom: 16,
-        backgroundColor: '#fff',
+        backgroundColor: c.cardBackground,
         padding: 14,
         borderRadius: 24,
         // Shadow for iOS
-        shadowColor: '#000',
+        shadowColor: c.shadow,
         shadowOffset: { width: 0, height: 2 },
         shadowOpacity: 0.05,
         shadowRadius: 10,
@@ -719,7 +747,7 @@ const styles = StyleSheet.create({
     },
     itemSubtitle: {
         fontSize: 13,
-        color: '#91919F',
+        color: c.textSecondary,
         marginTop: 4,
     },
     itemAmount: {
@@ -729,7 +757,7 @@ const styles = StyleSheet.create({
     },
     itemTime: {
         fontSize: 13,
-        color: '#91919F',
+        color: c.textSecondary,
         textAlign: 'right',
         marginTop: 4,
     },
@@ -751,11 +779,11 @@ const styles = StyleSheet.create({
     categoryAmount: {
         fontSize: 18,
         fontWeight: '500',
-        color: '#FD3C4A',
+        color: c.expense,
     },
     progressBarBg: {
         height: 10,
-        backgroundColor: '#F1F1FA',
+        backgroundColor: c.inputBackground,
         borderRadius: 5,
         overflow: 'hidden',
     },
@@ -765,7 +793,7 @@ const styles = StyleSheet.create({
     },
     modalOverlay: {
         flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.2)',
+        backgroundColor: c.overlay,
         justifyContent: 'center',
         alignItems: 'center',
     },
@@ -775,12 +803,12 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     menuPopover: {
-        backgroundColor: '#fff',
+        backgroundColor: c.cardBackground,
         borderRadius: 12,
         width: 200,
         paddingVertical: 8,
         // Shadow
-        shadowColor: '#000',
+        shadowColor: c.shadow,
         shadowOffset: { width: 0, height: 4 },
         shadowOpacity: 0.1,
         shadowRadius: 12,
@@ -795,15 +823,15 @@ const styles = StyleSheet.create({
     },
     menuText: {
         fontSize: 16,
-        color: '#0D0E0F',
+        color: c.textPrimary,
     },
     menuTextActive: {
-        color: '#7F3DFF',
+        color: c.primary,
         fontWeight: '600',
     },
     menuDivider: {
         height: 1,
-        backgroundColor: '#F1F1FA',
+        backgroundColor: c.inputBackground,
         marginHorizontal: 16,
     },
 });

@@ -1,17 +1,22 @@
 import React, { useState, useCallback } from 'react';
-import { StyleSheet, Text, View, TouchableOpacity, Alert } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import FontAwesome from '@expo/vector-icons/FontAwesome';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useDispatch, useSelector } from 'react-redux';
 import { supabase } from '../../lib/supabase';
-import { useSelector } from 'react-redux';
-import { getColors } from '../../utils/themeSlice';
+import useAppTheme from '../../utils/useAppTheme';
+import { headerTop, ms, contentContainer } from '../../utils/responsive';
+import { logoutUser } from '../../utils/authSlice';
+import { confirmAction, showMessage } from '../../utils/dialogs';
+import { FadeInView, ScalePressable } from '../../components/Motion';
 
 export default function ProfileScreen() {
     const router = useRouter();
+    const dispatch = useDispatch();
     const [user, setUser] = useState(null);
-    const [loading, setLoading] = useState(true);
-    const themeMode = useSelector((state) => state.theme.mode);
-    const colors = getColors(themeMode);
+    const storedUser = useSelector((state) => state.auth.user);
+    const { colors } = useAppTheme();
 
     useFocusEffect(
         useCallback(() => {
@@ -25,142 +30,125 @@ export default function ProfileScreen() {
             setUser(user);
         } catch (error) {
             console.error('Error fetching user:', error);
-        } finally {
-            setLoading(false);
         }
     };
 
-    const handleLogout = async () => {
-        Alert.alert(
-            "Logout",
-            "Are you sure you want to logout?",
-            [
-                { text: "Cancel", style: "cancel" },
-                {
-                    text: "Logout",
-                    style: "destructive",
-                    onPress: async () => {
-                        try {
-                            const { error } = await supabase.auth.signOut();
-                            if (error) throw error;
-                            router.replace('/(Authentication)/LoginScreen');
-                        } catch (error) {
-                            console.error("Error logging out:", error);
-                            Alert.alert("Error", "Failed to logout");
-                        }
-                    }
+    const handleLogout = () => {
+        confirmAction({
+            title: "Logout",
+            message: "Are you sure you want to logout?",
+            confirmText: "Logout",
+            destructive: true,
+            onConfirm: async () => {
+                try {
+                    await dispatch(logoutUser()).unwrap();
+                    router.replace('/(Authentication)/LoginScreen');
+                } catch (error) {
+                    console.error("Error logging out:", error);
+                    showMessage("Error", "Failed to logout");
                 }
-            ]
-        );
+            }
+        });
     };
 
-    const renderMenuItem = (icon, title, onPress, isDestructive = false) => (
-        <TouchableOpacity style={[styles.menuItem, { backgroundColor: colors.cardBackground }]} onPress={onPress}>
-            <View style={[styles.menuIconContainer, isDestructive && styles.destructiveIconBase]}>
-                <FontAwesome
-                    name={icon}
-                    size={24}
-                    color={isDestructive ? '#FF5555' : colors.primary}
-                />
-            </View>
-            <Text style={[styles.menuText, { color: colors.textPrimary }]}>{title}</Text>
-        </TouchableOpacity>
+    const displayName =
+        user?.user_metadata?.username ||
+        storedUser?.username ||
+        user?.email?.split('@')[0] ||
+        'SpendWise user';
+    const email = user?.email || storedUser?.email || '';
+
+    const renderMenuItem = (icon, title, subtitle, onPress, isDestructive = false, index = 0) => (
+        <FadeInView delay={120 + index * 60}>
+            <ScalePressable
+                style={[styles.menuItem, { backgroundColor: colors.cardBackground, borderColor: colors.border }]}
+                onPress={onPress}
+                scaleTo={0.98}
+            >
+                <View style={[styles.menuIconContainer, { backgroundColor: isDestructive ? colors.expenseLight : colors.primaryLight }]}>
+                    <FontAwesome name={icon} size={20} color={isDestructive ? colors.expense : colors.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                    <Text style={[styles.menuText, { color: isDestructive ? colors.expense : colors.textPrimary }]}>{title}</Text>
+                    {subtitle ? <Text style={[styles.menuSub, { color: colors.textSecondary }]}>{subtitle}</Text> : null}
+                </View>
+                {!isDestructive && <FontAwesome name="angle-right" size={20} color={colors.textMuted} />}
+            </ScalePressable>
+        </FadeInView>
     );
 
     return (
         <View style={[styles.container, { backgroundColor: colors.background }]}>
-            {/* Header */}
-            <View style={styles.header}>
+            <FadeInView>
+                <LinearGradient colors={colors.gradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.header}>
+                    <View style={styles.headerBlob} />
+                    <View style={styles.avatar}>
+                        <Text style={[styles.avatarText, { color: colors.primary }]}>{displayName.charAt(0).toUpperCase()}</Text>
+                    </View>
+                    <Text style={styles.userName}>{displayName}</Text>
+                    {email ? <Text style={styles.userEmail}>{email}</Text> : null}
+                </LinearGradient>
+            </FadeInView>
 
-                <View style={styles.userInfo}>
-                    <Text style={[styles.usernameLabel, { color: colors.textSecondary }]}>Username</Text>
-                    <Text style={[styles.userName, { color: colors.textPrimary }]}>
-                        {user?.user_metadata?.first_name
-                            ? `${user.user_metadata.first_name} ${user.user_metadata.last_name || ''}`
-                            : user?.email?.split('@')[0] || 'Iriana Saliha'}
-                    </Text>
-                </View>
-
-            </View>
-
-            {/* Menu List */}
-            <View style={[styles.menuContainer, { backgroundColor: colors.cardBackground }]}>
-                {renderMenuItem("credit-card", "Account", () => router.push('/(Common)/AccountScreen'))}
-                <View style={[styles.divider, { backgroundColor: colors.border }]} />
-                {renderMenuItem("cog", "Settings", () => router.push('/(Common)/SettingsScreen'))}
-                <View style={[styles.divider, { backgroundColor: colors.border }]} />
-                {renderMenuItem("sign-out", "Logout", handleLogout, true)}
+            <View style={styles.menuContainer}>
+                {renderMenuItem("credit-card", "Accounts", "Wallets and balances", () => router.push('/(Common)/AccountScreen'), false, 0)}
+                {renderMenuItem("file-pdf-o", "Statements", "Download PDF statements", () => router.push('/(Common)/StatementScreen'), false, 1)}
+                {renderMenuItem("cog", "Settings", "Theme, currency, categories", () => router.push('/(Common)/SettingsScreen'), false, 2)}
+                {renderMenuItem("sign-out", "Logout", null, handleLogout, true, 3)}
             </View>
         </View>
     );
 }
 
 const styles = StyleSheet.create({
-    container: {
-        flex: 1,
-        backgroundColor: '#F6F6F6',
-        paddingHorizontal: 20,
-        paddingTop: 60,
-    },
+    container: { flex: 1 },
     header: {
-        flexDirection: 'row',
+        paddingTop: headerTop(26),
+        paddingBottom: 32,
         alignItems: 'center',
-        marginBottom: 40,
+        borderBottomLeftRadius: 32,
+        borderBottomRightRadius: 32,
+        overflow: 'hidden',
     },
-
-    userInfo: {
-        flex: 1,
+    headerBlob: {
+        position: 'absolute',
+        width: 240,
+        height: 240,
+        borderRadius: 120,
+        backgroundColor: 'rgba(255,255,255,0.08)',
+        top: -90,
+        right: -70,
     },
-    usernameLabel: {
-        fontSize: 14,
-        color: '#91919F',
-        marginBottom: 4,
+    avatar: {
+        width: 84,
+        height: 84,
+        borderRadius: 28,
+        backgroundColor: '#FFFFFF',
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginBottom: 14,
+        borderWidth: 4,
+        borderColor: 'rgba(255,255,255,0.35)',
     },
-    userName: {
-        fontSize: 18,
-        fontWeight: 'bold',
-        color: '#161719',
-    },
-    menuContainer: {
-        backgroundColor: '#fff',
-        borderRadius: 20,
-        paddingVertical: 10,
-        // Shadow/Elevation
-        shadowColor: "#000",
-        shadowOffset: {
-            width: 0,
-            height: 2,
-        },
-        shadowOpacity: 0.05,
-        shadowRadius: 10,
-        elevation: 2,
-    },
+    avatarText: { fontSize: 32, fontWeight: '800' },
+    userName: { fontSize: 22, fontWeight: '700', color: '#FFFFFF' },
+    userEmail: { fontSize: 14, color: 'rgba(255,255,255,0.8)', marginTop: 4 },
+    menuContainer: { paddingHorizontal: 20, paddingTop: 24, gap: 12, ...contentContainer },
     menuItem: {
         flexDirection: 'row',
         alignItems: 'center',
-        paddingVertical: 16,
-        paddingHorizontal: 20,
+        padding: 14,
+        borderRadius: 20,
+        borderWidth: 1,
     },
     menuIconContainer: {
-        width: 48,
-        height: 48,
-        borderRadius: 16,
-        backgroundColor: '#EEE5FF',
+        width: 46,
+        height: 46,
+        borderRadius: 15,
         justifyContent: 'center',
         alignItems: 'center',
-        marginRight: 16,
+        marginRight: 14,
     },
-    destructiveIconBase: {
-        backgroundColor: '#FFE2E4',
-    },
-    menuText: {
-        fontSize: 16,
-        fontWeight: '600',
-        color: '#292B2D',
-    },
-    divider: {
-        height: 1,
-        backgroundColor: '#F1F1FA',
-        marginHorizontal: 20,
-    },
+    menuText: { fontSize: 16, fontWeight: '600' },
+    menuSub: { fontSize: 13, marginTop: 2 },
 });

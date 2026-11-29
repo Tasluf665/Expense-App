@@ -1,3 +1,4 @@
+import React from 'react';
 import { useState } from 'react';
 import { StyleSheet, Text, View, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { widthPercentageToDP as wp, heightPercentageToDP as hp } from "react-native-responsive-screen";
@@ -5,14 +6,16 @@ import { router } from 'expo-router';
 import { supabase } from '../../lib/supabase';
 import CustomeTitle from '../../components/CustomeTitle';
 import CustomeFonts from '../../constant/CustomeFonts';
-import Colors from '../../constant/Colors';
 import CommonButton from '../../components/CommonButton';
 import CustomInput from '../../components/CustomInput';
 import LoadingActivityIndicator from '../../components/LoadingActivityIndicator';
 import ErrorDialog from '../../components/ErrorDialog';
 import SuccessDialog from '../../components/SuccessDialog';
+import useAppTheme from '../../utils/useAppTheme';
 
 export default function ResetPasswordScreen() {
+    const { colors } = useAppTheme();
+    const styles = React.useMemo(() => makeStyles(colors), [colors]);
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
     const [loading, setLoading] = useState(false);
@@ -135,11 +138,11 @@ export default function ResetPasswordScreen() {
     );
 }
 
-const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: Colors.Background },
+const makeStyles = (c) => StyleSheet.create({
+    container: { flex: 1, backgroundColor: c.background },
     scrollContent: { flexGrow: 1, paddingHorizontal: wp('6%') },
     form: { flex: 1, paddingTop: hp('5%') },
-    title: { fontSize: 24, fontFamily: CustomeFonts.FunnelDisplay_Bold, color: Colors.TextBlack, marginBottom: hp('2%'), lineHeight: 36 },
-    successBox: { backgroundColor: '#D4EDDA', padding: 15, borderRadius: 8, marginBottom: hp('3%'), borderWidth: 1, borderColor: '#C3E6CB' },
-    successText: { color: '#155724', textAlign: 'center', fontSize: 14, fontWeight: 'bold' },
+    title: { fontSize: 24, fontFamily: CustomeFonts.FunnelDisplay_Bold, color: c.textPrimary, marginBottom: hp('2%'), lineHeight: 36 },
+    successBox: { backgroundColor: c.incomeLight, padding: 15, borderRadius: 8, marginBottom: hp('3%'), borderWidth: 1, borderColor: c.income },
+    successText: { color: c.income, textAlign: 'center', fontSize: 14, fontWeight: 'bold' },
 });

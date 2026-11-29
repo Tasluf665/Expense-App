@@ -19,6 +19,7 @@ export default () => {
 
             <Stack.Screen name="AboutScreen" />
             <Stack.Screen name="HelpScreen" />
+            <Stack.Screen name="StatementScreen" />
         </Stack>
     );
 };

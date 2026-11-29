@@ -1,44 +1,83 @@
-import { StyleSheet, Text, TouchableOpacity } from 'react-native';
-import Colors from '../constant/Colors';
+import { StyleSheet, Text, ActivityIndicator } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import CustomeFonts from '../constant/CustomeFonts';
+import useAppTheme from '../utils/useAppTheme';
+import { ScalePressable } from './Motion';
 
+// variant: 'primary' (gradient) | 'secondary' (soft tint) | 'outline'
 export default function CommonButton({
     title,
     onPress,
-    backgroundColor = Colors.Primary,
-    textColor = Colors.TextPrimary,
+    variant = 'primary',
+    backgroundColor,
+    textColor,
+    loading = false,
+    disabled = false,
     style,
-    textStyle
+    textStyle,
 }) {
+    const { colors } = useAppTheme();
+
+    const isPrimary = variant === 'primary' && !backgroundColor;
+    const bg = backgroundColor || (variant === 'secondary' ? colors.primaryLight : variant === 'outline' ? 'transparent' : colors.primary);
+    const fg = textColor || (variant === 'primary' ? colors.onPrimary : colors.primary);
+
+    const content = loading
+        ? <ActivityIndicator color={fg} />
+        : <Text style={[styles.text, { color: fg }, textStyle]}>{title}</Text>;
+
     return (
-        <TouchableOpacity
+        <ScalePressable
+            onPress={onPress}
+            disabled={disabled || loading}
             style={[
                 styles.button,
-                { backgroundColor: backgroundColor },
-                style
+                !isPrimary && { backgroundColor: bg },
+                variant === 'outline' && { borderWidth: 1.5, borderColor: colors.primary },
+                isPrimary && { shadowColor: colors.primary },
+                isPrimary && styles.shadow,
+                (disabled || loading) && { opacity: 0.6 },
+                style,
             ]}
-            onPress={onPress}
         >
-            <Text style={[
-                styles.text,
-                { color: textColor },
-                textStyle
-            ]}>
-                {title}
-            </Text>
-        </TouchableOpacity>
+            {isPrimary ? (
+                <LinearGradient
+                    colors={[colors.primaryDark, colors.primary]}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.gradient}
+                >
+                    {content}
+                </LinearGradient>
+            ) : content}
+        </ScalePressable>
     );
 }
 
 const styles = StyleSheet.create({
     button: {
-        paddingVertical: 16,
-        borderRadius: 12,
+        minHeight: 56,
+        borderRadius: 16,
         justifyContent: 'center',
         alignItems: 'center',
+        overflow: 'hidden',
+    },
+    gradient: {
+        alignSelf: 'stretch',
+        minHeight: 56,
+        justifyContent: 'center',
+        alignItems: 'center',
+        paddingHorizontal: 20,
+    },
+    shadow: {
+        shadowOffset: { width: 0, height: 8 },
+        shadowOpacity: 0.25,
+        shadowRadius: 16,
+        elevation: 6,
     },
     text: {
         fontSize: 16,
-        fontFamily: CustomeFonts.FunnelDisplay_SemiBold
+        letterSpacing: 0.2,
+        fontFamily: CustomeFonts.FunnelDisplay_SemiBold,
     },
 });
